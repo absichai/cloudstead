@@ -28,7 +28,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: browser-evidence
-          path: docs/design/overview-*.png
+          path: |
+            docs/design/overview-*.png
+            docs/design/agent-activity-*.png
           retention-days: 7
       - run: node scripts/bootstrap.mjs --self-test
       - run: npm audit --audit-level=high

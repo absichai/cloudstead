@@ -22,7 +22,8 @@ import { api, type Overview, type Session } from "./api";
 import { c } from "./copy";
 import { Brand, Field, Modal, Spinner, date } from "./ui";
 import { WorkspaceContext, type Page } from "./workspace";
-import { AgentsPage, Composer, OverviewPage } from "./overview";
+import { AgentsPage, Composer } from "./overview";
+import { HomePage } from "./home";
 import { RunsPage, RunDetail } from "./runs";
 import { ResourcesPage } from "./resources";
 import { MonitoringPage } from "./monitoring";
@@ -444,7 +445,7 @@ function Workspace({
               </div>
             )}
             {page === "overview" ? (
-              <OverviewPage onRequest={() => setRequest(true)} />
+              <HomePage onRequest={() => setRequest(true)} />
             ) : page === "agents" ? (
               <AgentsPage />
             ) : page === "resources" ? (

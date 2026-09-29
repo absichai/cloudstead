@@ -7,14 +7,49 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the sandbox" }).click();
   await expect(
-    page.getByRole("heading", { name: "Infrastructure, under control." }),
+    page.getByRole("heading", { name: "Your cloud has a crew." }),
   ).toBeVisible();
+  for (const name of ["Provisioner", "Terraform operator", "Watch agent"]) {
+    await page
+      .getByRole("button", { name: `${name}: View activity`, exact: true })
+      .click();
+    await expect(
+      page.getByRole("dialog", {
+        name: `${name} · Agent activity`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /^Audit events/ }).click();
+    await expect(
+      page.getByText(
+        "Related events from the workspace’s latest 500 audit records.",
+      ),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await page
+    .getByRole("button", {
+      name: "Terraform operator: View activity",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Provision private storage: stnorthstarlogs/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", {
+      name: "Provision private storage: stnorthstarlogs",
+    }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Connections", exact: true }).click();
   await page.getByRole("button", { name: "Add sandbox" }).click();
   await page.getByLabel("Connection name").fill(sandboxName);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByRole("heading", { name: sandboxName })).toBeVisible();
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "New request", exact: true }).click();
   await page
     .getByRole("button", { name: "Create resource group", exact: true })
     .click();
@@ -46,7 +81,8 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
     page.getByRole("dialog").getByText("Resource ID", { exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "New request", exact: true }).click();
   await page
     .getByRole("button", { name: "Create resource group", exact: true })
     .click();
@@ -187,7 +223,7 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Provisioner", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   if (
     await page.getByRole("button", { name: "Dismiss notification" }).isVisible()
   )
@@ -209,6 +245,24 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
     path: "docs/design/overview-mobile.png",
     fullPage: true,
   });
+  await page
+    .getByRole("button", { name: "Watch agent: View activity", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Monitoring/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Runs/ }).click();
+  await page.screenshot({
+    path: "docs/design/agent-activity-mobile.png",
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page.getByRole("link", { name: "Connections", exact: true }).click();
   await expect(

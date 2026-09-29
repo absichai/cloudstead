@@ -2,36 +2,40 @@ import { useState, useEffect, type FormEvent } from "react";
 import {
   Activity,
   Box,
-  Clock3,
   CodeXml,
-  Play,
-  Plus,
   Send,
   ShieldCheck,
-  FlaskConical,
   ArrowUpRight,
   ChevronRight,
 } from "lucide-react";
 import type { Run } from "../server/contracts";
 import { c } from "./copy";
 import { api } from "./api";
-import { date, Empty, PageHeading, Panel, Spinner, Status, Field } from "./ui";
+import { date, PageHeading, Panel, Spinner, Status, Field } from "./ui";
 import { ConnectionSelect, useWorkspace } from "./workspace";
 export const agents = [
   {
+    id: "provisioner",
     name: c.provisioner,
     body: c.provisionerBody,
     detail: c.provisionerDetail,
     Icon: Box,
   },
   {
+    id: "terraform",
     name: c.terraform,
     body: c.terraformBody,
     detail: c.terraformDetail,
     Icon: CodeXml,
   },
-  { name: c.watch, body: c.watchBody, detail: c.watchDetail, Icon: Activity },
-];
+  {
+    id: "watch",
+    name: c.watch,
+    body: c.watchBody,
+    detail: c.watchDetail,
+    Icon: Activity,
+  },
+] as const;
 export function RunTable({
   runs,
   compact = false,
@@ -229,27 +233,6 @@ export function Composer({ onDone }: { onDone?: () => void }) {
     </section>
   );
 }
-export function AgentList() {
-  const { data } = useWorkspace();
-  const ready = data.connections.length > 0;
-  return (
-    <Panel title={c.yourAgents}>
-      {agents.map(({ name, body, Icon }) => (
-        <div className="agent-row" key={name}>
-          <Icon size={28} />
-          <div>
-            <h3>{name}</h3>
-            <p>{body}</p>
-          </div>
-          <span className={`agent-ready ${ready ? "" : "not-ready"}`}>
-            <i />
-            {ready ? c.ready : c.setupNeeded}
-          </span>
-        </div>
-      ))}
-    </Panel>
-  );
-}
 export function ApprovalPolicy() {
   return (
     <Panel title={c.policy}>
@@ -271,118 +254,6 @@ export function ApprovalPolicy() {
         </div>
       </dl>
     </Panel>
-  );
-}
-export function OverviewPage({ onRequest }: { onRequest: () => void }) {
-  const { data, navigate, canWrite } = useWorkspace();
-  const [approval, setApproval] = useState(false);
-  const shown = data.runs
-    .filter((r) => !approval || r.status === "awaiting_approval")
-    .slice(0, 6);
-  const isSandbox =
-    data.connections.length > 0 &&
-    data.connections.every((c) => c.mode === "sandbox");
-  const metrics = [
-    { label: c.resourcesCount, value: data.resources.length, Icon: Box },
-    {
-      label: c.monitorsCount,
-      value: data.monitors.filter((m) => m.enabled).length,
-      Icon: Activity,
-    },
-    {
-      label: c.approvalsCount,
-      value: data.runs.filter((r) => r.status === "awaiting_approval").length,
-      Icon: Clock3,
-    },
-    { label: c.runsCount, value: data.runs.length, Icon: Play },
-  ];
-  return (
-    <>
-      <PageHeading title={c.tagline} subtitle={c.subtitle}>
-        {canWrite && (
-          <button className="button primary" onClick={onRequest}>
-            <Plus size={20} />
-            {c.newRequest}
-          </button>
-        )}
-      </PageHeading>
-      {isSandbox && (
-        <div className="sandbox-banner">
-          <FlaskConical size={28} />
-          <div>
-            <strong>{c.sandboxTitle}</strong>
-            <p>{c.sandboxBody}</p>
-          </div>
-          <button
-            className="button secondary"
-            onClick={() => navigate("connections")}
-          >
-            <ArrowUpRight size={18} />
-            {c.connectAzure}
-          </button>
-        </div>
-      )}
-      {data.connections.length === 0 && (
-        <div className="sandbox-banner">
-          <Box size={28} />
-          <div>
-            <strong>{c.noConnections}</strong>
-            <p>{c.noConnectionsBody}</p>
-          </div>
-          <button
-            className="button secondary"
-            onClick={() => navigate("connections")}
-          >
-            {c.connections}
-          </button>
-        </div>
-      )}
-      <section className="metrics" aria-label={c.overview}>
-        {metrics.map(({ label, value, Icon }) => (
-          <div className="metric" key={label}>
-            <Icon size={28} />
-            <div>
-              <p>{label}</p>
-              <strong>{value}</strong>
-            </div>
-          </div>
-        ))}
-      </section>
-      <div className="overview-grid">
-        <div className="stack">
-          <Panel>
-            <h2 className="panel-heading">{c.activity}</h2>
-            <div className="tabs">
-              <button
-                className={!approval ? "active" : ""}
-                onClick={() => setApproval(false)}
-              >
-                {c.allRuns}
-              </button>
-              <button
-                className={approval ? "active" : ""}
-                onClick={() => setApproval(true)}
-              >
-                {c.needsApproval}
-              </button>
-            </div>
-            {shown.length ? (
-              <RunTable runs={shown} />
-            ) : (
-              <Empty
-                title={approval ? c.noPending : c.noRuns}
-                body={approval ? c.noPendingBody : c.noRunsBody}
-              />
-            )}
-          </Panel>
-          <Composer />
-        </div>
-        <div className="stack">
-          <AgentList />
-          <ApprovalPolicy />
-        </div>
-      </div>
-    </>
   );
 }
 export function AgentsPage() {
