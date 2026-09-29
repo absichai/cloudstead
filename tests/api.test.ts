@@ -81,6 +81,18 @@ test("session, CSRF, role boundaries, password rotation and invalid input", asyn
     assert.match(login.headers["set-cookie"]!.toString(), /HttpOnly/);
     assert.match(login.headers["set-cookie"]!.toString(), /SameSite=Strict/);
     const owner = login.cookies[0]!.name + "=" + login.cookies[0]!.value;
+    const guide = await f.request("GET", "/api/setup/azure", undefined, owner);
+    assert.equal(guide.statusCode, 200);
+    assert.match(guide.body, /dedicated Microsoft Entra/);
+    const role = await f.request(
+      "GET",
+      "/api/setup/azure-role",
+      undefined,
+      owner,
+    );
+    assert.equal(role.statusCode, 200);
+    assert.equal(role.json().IsCustom, true);
+    assert.equal((await f.request("GET", "/api/setup/azure")).statusCode, 401);
     assert.equal(
       (
         await f.request(

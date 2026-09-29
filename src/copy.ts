@@ -1,4 +1,6 @@
 export const c = {
+  downloadSetup: "Download setup guide",
+  downloadRole: "Download Azure role",
   brand: "Cloudstead",
   tagline: "Infrastructure, under control.",
   subtitle: "A clear view of your Azure workspace and every agent action.",

@@ -127,7 +127,22 @@ export function ConnectionsPage() {
           <h3>{c.setupGuide}</h3>
           <p>{c.azureHint}</p>
           <p className="helper">{c.secretsHint}</p>
-          <code>docs/AZURE-SETUP.md</code>
+          <div className="button-row">
+            <a
+              className="button secondary small"
+              href="/api/setup/azure"
+              download
+            >
+              {c.downloadSetup}
+            </a>
+            <a
+              className="button secondary small"
+              href="/api/setup/azure-role"
+              download
+            >
+              {c.downloadRole}
+            </a>
+          </div>
         </div>
       </div>
       {rotate && (

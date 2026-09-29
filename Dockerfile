@@ -16,6 +16,7 @@ COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/server ./server
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/scripts ./scripts
+COPY --from=build --chown=node:node /app/docs/AZURE-SETUP.md ./docs/AZURE-SETUP.md
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4310 DATA_DIR=/data TERRAFORM_BIN=/usr/local/bin/tofu
 USER node
 EXPOSE 4310

@@ -3,6 +3,7 @@ import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import staticFiles from "@fastify/static";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { z, ZodError } from "zod";
@@ -244,6 +245,26 @@ export async function createApp(
         .run(digest(req.cookies.cloudstead));
     reply.clearCookie("cloudstead", { path: "/" });
     return { ok: true };
+  });
+  app.get("/api/setup/azure", async (req, reply) => {
+    permit(req);
+    return reply
+      .type("text/markdown; charset=utf-8")
+      .header(
+        "Content-Disposition",
+        'attachment; filename="cloudstead-azure-setup.md"',
+      )
+      .send(await readFile(resolve("docs/AZURE-SETUP.md"), "utf8"));
+  });
+  app.get("/api/setup/azure-role", async (req, reply) => {
+    permit(req);
+    return reply
+      .type("application/json")
+      .header(
+        "Content-Disposition",
+        'attachment; filename="cloudstead-azure-role.json"',
+      )
+      .send(await readFile(resolve("scripts/azure-role.json"), "utf8"));
   });
   app.get("/api/overview", async (req) => service.overview(permit(req)));
   app.get("/api/connections", async (req) => {
