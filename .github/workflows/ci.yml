@@ -40,7 +40,7 @@ jobs:
             --tmpfs /data:uid=1000,gid=1000,mode=0700 --tmpfs /tmp \
             -e DEMO_MODE=true -e APP_ORIGIN=http://127.0.0.1:4310 \
             -p 127.0.0.1:4310:4310 cloudstead:ci
-          curl --fail --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:4310/api/health
+          curl --fail --retry 15 --retry-delay 1 --retry-all-errors http://127.0.0.1:4310/api/health
       - name: Stop acceptance container
         if: always()
         run: docker rm -f cloudstead-ci || true
