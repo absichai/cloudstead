@@ -117,28 +117,26 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
     .getByLabel("Connection", { exact: true })
     .selectOption({ label: "Northstar sandbox · Sandbox" });
   await page.getByLabel("Run title").fill("Imported private storage");
-  await page
-    .getByLabel("Terraform JSON", { exact: true })
-    .fill(
-      JSON.stringify({
-        resource: {
-          azurerm_storage_account: {
-            qa: {
-              name: "browserqastorage",
-              resource_group_name: "rg-northstar-sandbox",
-              location: "westeurope",
-              account_tier: "Standard",
-              account_replication_type: "LRS",
-              https_traffic_only_enabled: true,
-              public_network_access_enabled: false,
-              allow_nested_items_to_be_public: false,
-              min_tls_version: "TLS1_2",
-              shared_access_key_enabled: false,
-            },
+  await page.getByLabel("Terraform JSON", { exact: true }).fill(
+    JSON.stringify({
+      resource: {
+        azurerm_storage_account: {
+          qa: {
+            name: "browserqastorage",
+            resource_group_name: "rg-northstar-sandbox",
+            location: "westeurope",
+            account_tier: "Standard",
+            account_replication_type: "LRS",
+            https_traffic_only_enabled: true,
+            public_network_access_enabled: false,
+            allow_nested_items_to_be_public: false,
+            min_tls_version: "TLS1_2",
+            shared_access_key_enabled: false,
           },
         },
-      }),
-    );
+      },
+    }),
+  );
   await page.getByRole("button", { name: "Create plan", exact: true }).click();
   await expect(page.getByRole("button", { name: "Reject plan" })).toBeVisible();
   await page.getByRole("button", { name: "Reject plan" }).click();
