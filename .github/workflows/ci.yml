@@ -1,0 +1,46 @@
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [dev, develop]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.12.6
+          tofu_wrapper: false
+      - run: npm ci
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - name: Keep browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence
+          path: docs/design/overview-*.png
+          retention-days: 7
+      - run: node scripts/bootstrap.mjs --self-test
+      - run: npm audit --audit-level=high
+      - run: docker build -t cloudstead:ci .
+      - name: Container starts with non-root user and read-only filesystem
+        run: |
+          docker run -d --name cloudstead-ci --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --user 1000:1000 \
+            --tmpfs /data:uid=1000,gid=1000,mode=0700 --tmpfs /tmp \
+            -e DEMO_MODE=true -e APP_ORIGIN=http://127.0.0.1:4310 \
+            -p 127.0.0.1:4310:4310 cloudstead:ci
+          curl --fail --retry 15 --retry-delay 1 --retry-all-errors http://127.0.0.1:4310/api/health
+      - name: Stop acceptance container
+        if: always()
+        run: docker rm -f cloudstead-ci || true

@@ -1,0 +1,22 @@
+{
+  "Name": "Cloudstead Scoped Operator",
+  "IsCustom": true,
+  "Description": "Manage approved Cloudstead resource types and restart App Services within an assigned resource group. No deletion, access keys, data-plane access or role assignment permissions.",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.Resources/subscriptions/resourceGroups/write",
+    "Microsoft.Resources/subscriptions/resourcegroups/resources/read",
+    "Microsoft.Storage/storageAccounts/read",
+    "Microsoft.Storage/storageAccounts/write",
+    "Microsoft.Storage/storageAccounts/blobServices/read",
+    "Microsoft.Network/virtualNetworks/read",
+    "Microsoft.Network/virtualNetworks/write",
+    "Microsoft.Web/sites/read",
+    "Microsoft.Web/sites/restart/action",
+    "Microsoft.Insights/metrics/read"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "NotDataActions": [],
+  "AssignableScopes": ["/subscriptions/REPLACE_SUBSCRIPTION_ID/resourceGroups/REPLACE_RESOURCE_GROUP"]
+}

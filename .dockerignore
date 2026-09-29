@@ -1,0 +1,15 @@
+node_modules
+dist
+.git
+.data
+.env
+.env.*
+!.env.example
+playwright-report
+test-results
+coverage
+*.log
+**/*.tfstate*
+**/*.tfplan
+**/.terraform
+.DS_Store
