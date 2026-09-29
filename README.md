@@ -23,6 +23,8 @@ The bootstrap refuses to overwrite existing files. Reuse `.env.demo` on subseque
 
 ## What works
 
+- Open Home to explore the illustrated agent workflow. Select an agent for its runs, related audit events, and monitor/incident activity, scoped to the selected connection.
+
 - Connect an Azure service principal to one subscription/resource-group scope, synchronize inventory and inspect its resources.
 - Ask the provisioner for a resource group, private storage account or virtual network; review an actual saved OpenTofu plan before approval and execution.
 - Upload the supported Terraform JSON subset; retain state across runs. Delete/replacement plans and executable extensions are blocked.

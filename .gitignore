@@ -12,3 +12,4 @@ test-results/
 .terraform/
 *.log
 .DS_Store
+.playwright-cli/
