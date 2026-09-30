@@ -22,6 +22,9 @@ import { Store, id, now } from "./store.js";
 import { AppError, checkPassword, digest, hashPassword } from "./security.js";
 import { Service, safeError } from "./service.js";
 import { fullConfig } from "./policy.js";
+import { Missions } from "./missions.js";
+import { devopsPackage } from "./devops.js";
+import { auditConnection, type DiscoveryReport } from "./discovery.js";
 const loginSchema = z
   .object({
     email: z
@@ -73,7 +76,11 @@ export async function createApp(
     store.addUser(user, await hashPassword(settings.adminPassword));
     store.audit("system", "installation.bootstrapped", user.id);
   }
-  const service = new Service(store, settings, options.azure || new Azure());
+  const azure = options.azure || new Azure();
+  const service = new Service(store, settings, azure);
+  const missions = new Missions(store, service);
+  const auditing = new Set<string>();
+  let discovering = false;
   let heartbeat: NodeJS.Timeout | undefined;
   let monitorTimer: NodeJS.Timeout | undefined;
   let tickPromise: Promise<void> | null = null;
@@ -265,6 +272,147 @@ export async function createApp(
         'attachment; filename="cloudstead-azure-role.json"',
       )
       .send(await readFile(resolve("scripts/azure-role.json"), "utf8"));
+  });
+  app.post(
+    "/api/discovery/azure",
+    { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
+    async (req) => {
+      permit(req, ["owner"]);
+      if (settings.demo)
+        throw new AppError(
+          403,
+          "This sandbox cannot accept Azure credentials. Deploy a private workspace to connect Azure.",
+        );
+      const input = z
+        .object({
+          tenantId: z.string().uuid(),
+          clientId: z.string().uuid(),
+          clientSecret: z.string().min(8).max(2048),
+        })
+        .strict()
+        .parse(req.body);
+      if (!azure.discoverAccess)
+        throw new AppError(
+          503,
+          "Access discovery is unavailable. Enter a known subscription and resource group manually.",
+        );
+      if (discovering)
+        throw new AppError(
+          409,
+          "Access discovery is already running. Wait for it to finish.",
+        );
+      discovering = true;
+      try {
+        return await azure.discoverAccess(input);
+      } finally {
+        discovering = false;
+      }
+    },
+  );
+  app.get("/api/connections/:id/discovery", async (req) => {
+    permit(req);
+    const connectionId = param(req);
+    store.require<Connection>("connections", connectionId);
+    return (
+      store
+        .all<DiscoveryReport>("discoveries")
+        .find((report) => report.connectionId === connectionId) || null
+    );
+  });
+  app.post(
+    "/api/connections/:id/discovery",
+    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (req) => {
+      const actor = permit(req, ["owner", "operator"]);
+      const connectionId = param(req);
+      store.require<Connection>("connections", connectionId);
+      if (auditing.has(connectionId) || auditing.size >= 2)
+        throw new AppError(
+          409,
+          "An audit is already running. Try again when it finishes.",
+        );
+      auditing.add(connectionId);
+      try {
+        const inventory = await service.sync(connectionId, actor.email);
+        const connection = store.require<Connection>(
+          "connections",
+          connectionId,
+        );
+        const report = await auditConnection(
+          azure,
+          connection.mode === "azure" ? store.credentials(connectionId) : null,
+          connection,
+          inventory,
+          store
+            .all<Monitor>("monitors")
+            .filter((m) => m.connectionId === connectionId),
+        );
+        store.transaction(() => {
+          store.put("discoveries", report.id, report);
+          store.audit(
+            "Scout",
+            "discovery.completed",
+            report.id,
+            `${report.summary.resourceCount} resources examined in connection ${connectionId}; requested by ${actor.email}`,
+          );
+        });
+        return report;
+      } finally {
+        auditing.delete(connectionId);
+      }
+    },
+  );
+  app.get("/api/missions", async (req) => {
+    permit(req);
+    const query = z
+      .object({ connectionId: z.string().uuid().optional() })
+      .strict()
+      .parse(req.query);
+    if (query.connectionId)
+      store.require<Connection>("connections", query.connectionId);
+    return missions.list(query.connectionId);
+  });
+  app.post("/api/missions/webapp", async (req) =>
+    missions.createWebApp(req.body, permit(req, ["owner", "operator"])),
+  );
+  app.post("/api/missions/review", async (req) =>
+    missions.createReview(req.body, permit(req, ["owner", "operator"])),
+  );
+  app.post("/api/missions/:id/plan", async (req) =>
+    missions.plan(param(req), permit(req, ["owner", "operator"])),
+  );
+  app.get("/api/missions/:id", async (req) => {
+    permit(req);
+    return missions.get(param(req));
+  });
+  app.get("/api/missions/:id/config", async (req, reply) => {
+    permit(req);
+    const mission = missions.get(param(req));
+    if (!mission.config)
+      throw new AppError(
+        409,
+        "Correct the blocked configuration before exporting it.",
+      );
+    return reply
+      .header(
+        "Content-Disposition",
+        `attachment; filename="cloudstead-${mission.id}.tf.json"`,
+      )
+      .send(mission.config);
+  });
+  app.get("/api/missions/:id/devops", async (req, reply) => {
+    permit(req);
+    const mission = missions.get(param(req));
+    const connection = store.require<Connection>(
+      "connections",
+      mission.connectionId,
+    );
+    return reply
+      .header(
+        "Content-Disposition",
+        `attachment; filename="cloudstead-${mission.id}-devops.json"`,
+      )
+      .send(await devopsPackage(mission, connection));
   });
   app.get("/api/overview", async (req) => service.overview(permit(req)));
   app.get("/api/connections", async (req) => {

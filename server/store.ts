@@ -7,7 +7,14 @@ import { AppError, seal, unseal } from "./security.js";
 export const now = () => new Date().toISOString();
 export const id = () => randomUUID();
 type Collection =
-  "connections" | "runs" | "monitors" | "incidents" | "inventory" | "configs";
+  | "connections"
+  | "runs"
+  | "monitors"
+  | "incidents"
+  | "inventory"
+  | "configs"
+  | "missions"
+  | "discoveries";
 export class Store {
   db: DatabaseSync;
   constructor(

@@ -7,7 +7,7 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the sandbox" }).click();
   await expect(
-    page.getByRole("heading", { name: "Your cloud has a crew." }),
+    page.getByRole("heading", { name: "What should your cloud crew work on?" }),
   ).toBeVisible();
   for (const name of ["Provisioner", "Terraform operator", "Watch agent"]) {
     await page
@@ -47,6 +47,13 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
   await page.getByRole("button", { name: "Add sandbox" }).click();
   await page.getByLabel("Connection name").fill(sandboxName);
   await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Latest cloud assessment" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Assessment captured:", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("heading", { name: sandboxName })).toBeVisible();
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "New request", exact: true }).click();
@@ -273,5 +280,170 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("guided audit, web app mission, Terraform review and exports", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore the sandbox" }).click();
+  await page.getByRole("link", { name: "Connections", exact: true }).click();
+  await page.getByRole("button", { name: "Add sandbox" }).click();
+  await page.getByLabel("Connection name").fill("Mission acceptance sandbox");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const assessment = page.getByRole("dialog", {
+    name: "Latest cloud assessment",
+  });
+  await expect(assessment).toBeVisible();
+  await expect(
+    assessment.getByText(
+      "Sandbox assessment · simulated configuration evidence",
+    ),
+  ).toBeVisible();
+  await expect(
+    assessment.getByText("Assessment captured:", { exact: false }),
+  ).toBeVisible();
+  await assessment.getByText("Coverage & limitations", { exact: true }).click();
+  await expect(
+    assessment.getByText("This assessment covers accessible resources", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await assessment.getByText("Evidence", { exact: true }).first().click();
+  await expect(assessment.locator(".finding-evidence").first()).toBeVisible();
+  await page.screenshot({
+    path: "docs/design/discovery-desktop.png",
+    fullPage: false,
+  });
+  let downloadPromise = page.waitForEvent("download");
+  await assessment.getByRole("button", { name: "Download report" }).click();
+  expect((await downloadPromise).suggestedFilename()).toContain(
+    "cloudstead-assessment-",
+  );
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: /Create a web app Turn/ }).click();
+  await page
+    .getByLabel("Web app name", { exact: true })
+    .fill("mission-acceptance");
+  await page.getByRole("radio", { name: "Python 3.12" }).check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(
+    page.getByRole("radio", { name: "No database", exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByText("mission-acceptance", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Create architecture draft" }).click();
+  await expect(
+    page.getByRole("heading", { name: "DevOps review", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Ready for a Terraform plan", { exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: "docs/design/mission-draft-desktop.png",
+    fullPage: false,
+  });
+  downloadPromise = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download Terraform", exact: true })
+    .click();
+  const configDownload = await downloadPromise;
+  expect(configDownload.suggestedFilename()).toMatch(/\.tf\.json$/);
+  const { readFile } = await import("node:fs/promises");
+  const exportedConfig = await readFile((await configDownload.path())!, "utf8");
+  expect(
+    JSON.parse(exportedConfig).resource.azurerm_linux_web_app,
+  ).toBeTruthy();
+  downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download DevOps kit" }).click();
+  const kit = JSON.parse(
+    await readFile((await (await downloadPromise).path())!, "utf8"),
+  );
+  expect(kit.files.some((f: { path: string }) => f.path.endsWith(".mjs"))).toBe(
+    true,
+  );
+  await page
+    .getByRole("button", { name: "Create Terraform plan", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Approve and apply" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Approve and apply" }).click();
+  await page.getByRole("button", { name: "Confirm and apply" }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Completed", { exact: true }),
+  ).toBeVisible({ timeout: 20000 });
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: /Review Terraform Get/ }).click();
+  await page.getByLabel("Run title").fill("Review exported web app");
+  await page.getByLabel("Terraform JSON", { exact: true }).fill(exportedConfig);
+  await page.getByRole("button", { name: "Review configuration" }).click();
+  await expect(
+    page.getByText("Ready for a Terraform plan", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: /Review exported web app/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /Review Terraform Get/ }).click();
+  await page.getByLabel("Run title").fill("Unsafe public storage review");
+  await page.getByLabel("Terraform JSON", { exact: true }).fill(
+    JSON.stringify({
+      resource: {
+        azurerm_storage_account: {
+          unsafe: {
+            name: "unsafe123",
+            resource_group_name: "rg-northstar-sandbox",
+            location: "westeurope",
+            account_tier: "Standard",
+            account_replication_type: "LRS",
+            public_network_access_enabled: true,
+          },
+        },
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Review configuration" }).click();
+  await expect(
+    page.getByText("Changes required before planning", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create Terraform plan", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.screenshot({
+    path: "docs/design/missions-desktop.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "docs/design/missions-mobile.png",
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: /Audit my cloud Find/ }).click();
+  await expect(
+    assessment.getByText("Assessment captured:", { exact: false }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "docs/design/discovery-mobile.png",
+    fullPage: false,
+  });
   expect(errors).toEqual([]);
 });

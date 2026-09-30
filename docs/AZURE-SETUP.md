@@ -2,13 +2,21 @@
 
 Use a dedicated Microsoft Entra application/service principal for each customer installation. Azure public cloud only. Do not connect an Owner or Contributor credential and assume the application alone provides least privilege.
 
-## Existing resource group: recommended pilot
+## First value: start with read access
+
+Prepare a dedicated Entra identity through the customer's approved process. Cloudstead does not grant itself Azure permissions. An identity with Azure's Reader role at the scopes the customer wants assessed can discover visible subscriptions/groups and inspect supported configuration flags. A resource-group-only identity may be unable to enumerate subscriptions/groups; use **Enter a known scope manually** instead. Missing evidence remains unknown rather than passing an audit.
+
+In Connections, enter tenant ID, application/client ID and secret, or paste the existing Azure CLI credential JSON locally into the form. Choose a returned subscription and group. Verification reads the selected scope before saving the encrypted credentials, then the first audit starts. Discovery credentials are not retained when the scope selection is cancelled. Azure administration/consent and permission propagation can exceed five minutes; the five-minute experience is an onboarding target, not an SLA.
+
+Use Reader for initial assessment. Do not expand permissions merely to inspect a demo. An administrator can later grant the dedicated group's deployment role before an owner approves live execution. Read-only discovery does not prove write permission.
+
+## Existing resource group: provisioning pilot
 
 1. The customer's Azure administrator chooses or creates a dedicated resource group and registers `Microsoft.Storage`, `Microsoft.Network` and `Microsoft.Web` at subscription scope. Cloudstead does not register providers automatically.
 2. Create a single-tenant application registration and service principal in the customer's tenant. Generate a client secret through the customer's approved process; record its expiration and store it in their secret manager. Do not paste it into shell history or support tickets.
-3. Replace the two placeholders in `scripts/azure-role.json`. Create that custom role and assign it to the service principal **at the selected resource group only**. The role grants specific management reads, resource-group/storage/network writes and App Service restart; no deletes, key listing, role assignment or data-plane permissions.
+3. Replace the two placeholders in `scripts/azure-role.json`. Create that custom role and assign it to the service principal **at the selected resource group only**. The role grants specific management reads, resource-group/storage/network/App Service writes and restart; no deletes, storage-key listing, role assignment or data-plane permissions. **AzureRM reads App Service configuration and publishing credentials via `Microsoft.Web/sites/config/list/action`, even with basic publishing disabled. This permission can expose existing application secrets: assign it only to a dedicated group and protect the full state/plan volume.**
 4. Grant subscription metadata reads separately if required by AzureRM initialization: `Microsoft.Resources/subscriptions/read`, `Microsoft.Resources/subscriptions/providers/read` and `Microsoft.Resources/subscriptions/locations/read`. Define a separate metadata-only custom role assigned at subscription scope. Do not assign the resource-writing role at subscription scope.
-5. Sign in as Cloudstead owner, open Connections and enter tenant ID, subscription ID, application/client ID, client secret and the exact resource-group name. Discovery validates access before saving the connection.
+5. Sign in as Cloudstead owner, open Connections and discover accessible scopes from tenant ID, application/client ID and secret, then select a subscription/group; the manual fallback accepts an exact known scope. Verification validates inventory access before saving the connection.
 
 An Azure administrator can register the custom role after replacing placeholders:
 
@@ -37,8 +45,18 @@ Supported storage uses Standard StorageV2, HTTPS, TLS 1.2, disabled anonymous bl
 
 Virtual-network blueprints create a network with address space, not subnets, gateways, peerings or connectivity. Choose ranges consistent with the customer's network plan; the default blueprint uses `10.40.0.0/16`. Export and adjust supported JSON to change address space before approval.
 
+## Guided web-app mission
+
+The Architect generates `azurerm_service_plan` (Linux B1, one worker) and `azurerm_linux_web_app` (Node 22 or Python 3.12) in the existing connected group. HTTPS, TLS 1.2, disabled FTP/basic publishing and system-assigned identity are enforced by the Reviewer and saved-plan validation. The endpoint is intentionally public. This is a dev/test hosting baseline, not a production landing zone, high-availability topology or application-authentication system.
+
+The optional existing PostgreSQL choice only sets non-secret host/name/auth metadata. An administrator must authorize the new managed identity in the database, supply network connectivity and ensure application code requests tokens. No database is created or connectivity claimed. No password, connection string or application secret belongs in the guided input.
+
+The pinned provider also checks global app-name availability through a subscription-scoped ARM endpoint. Verify provider initialization/name-check access in the live pilot; do not grant subscription-wide Contributor or invent an RBAC action to bypass a failure. Microsoft.Web must already be registered. Cloudstead refuses provider auto-registration.
+
 ## Customer acceptance before live release
 
-Use a disposable scoped group and an approved cost budget. Validate connection discovery; create a small private storage account and virtual network via reviewed plans; review a harmless tag update; confirm out-of-scope and destructive requests fail; exercise monitoring and an explicitly approved restart on a disposable App Service; test secret expiry and restore from backup. Azure resource charges are the customer's responsibility. Cloudstead's plan review does not provide a cost estimate.
+Use a disposable scoped group and an approved cost budget. Validate access discovery, partial-scope behavior and the evidence audit; create a small dev/test web-app mission with both runtime choices, test state retention and provider reads, then validate the team’s application deployment handoff; create a small private storage account and virtual network via reviewed plans; review a harmless tag update; confirm out-of-scope and destructive requests fail; exercise monitoring and an explicitly approved restart on a disposable App Service; test secret expiry and restore from backup. Azure resource charges are the customer's responsibility. Cloudstead's plan review does not provide a cost estimate.
 
 References: [Service-principal authentication](https://learn.microsoft.com/en-us/azure/developer/terraform/authenticate/authenticate-to-azure-with-service-principle), [custom roles](https://learn.microsoft.com/en-us/azure/role-based-access-control/custom-roles), [Azure resource permissions](https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/management-and-governance), [AzureRM 4.50.0 storage](https://github.com/hashicorp/terraform-provider-azurerm/blob/v4.50.0/website/docs/r/storage_account.html.markdown).
+
+Web-app references: [AzureRM Linux web app](https://github.com/hashicorp/terraform-provider-azurerm/blob/v4.50.0/website/docs/r/linux_web_app.html.markdown), [App Service RBAC operations](https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/web-and-mobile), [name availability](https://learn.microsoft.com/en-us/rest/api/appservice/check-name-availability/check-name-availability).

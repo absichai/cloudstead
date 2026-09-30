@@ -12,9 +12,14 @@ import { api } from "./api";
 import { c } from "./copy";
 import { date, Empty, Field, Modal, PageHeading, Panel, Spinner } from "./ui";
 import { useWorkspace } from "./workspace";
+import { ConnectionForm } from "./connect-form";
+import { CloudAudit } from "./discovery";
+import { m } from "./mission-copy";
 export function ConnectionsPage() {
   const { data, owner, busy, act, setConnectionId } = useWorkspace();
   const [mode, setMode] = useState<"azure" | "sandbox" | null>(null);
+  const [auditId, setAuditId] = useState<string | null>(null);
+  const [auditAuto, setAuditAuto] = useState(false);
   const [rotate, setRotate] = useState<Connection | null>(null);
   return (
     <>
@@ -86,6 +91,16 @@ export function ConnectionsPage() {
                   <p className="helper">{c.sandboxHint}</p>
                 )}
                 <div className="button-row">
+                  <button
+                    className="button secondary small"
+                    onClick={() => {
+                      setAuditAuto(false);
+                      setAuditId(connection.id);
+                    }}
+                  >
+                    <ShieldCheck size={15} />
+                    {m.latestAudit}
+                  </button>
                   {owner && connection.mode === "azure" && (
                     <button
                       className="button secondary small"
@@ -145,6 +160,13 @@ export function ConnectionsPage() {
           </div>
         </div>
       </div>
+      {auditId && (
+        <CloudAudit
+          connectionId={auditId}
+          autoRun={auditAuto}
+          onClose={() => setAuditId(null)}
+        />
+      )}
       {rotate && (
         <RotateCredential connection={rotate} onClose={() => setRotate(null)} />
       )}{" "}
@@ -155,116 +177,12 @@ export function ConnectionsPage() {
           onCreated={(connection) => {
             setConnectionId(connection.id);
             setMode(null);
+            setAuditAuto(true);
+            setAuditId(connection.id);
           }}
         />
       )}
     </>
-  );
-}
-function ConnectionForm({
-  mode,
-  onClose,
-  onCreated,
-}: {
-  mode: "azure" | "sandbox";
-  onClose: () => void;
-  onCreated: (c: Connection) => void;
-}) {
-  const { act, busy, demoAvailable } = useWorkspace();
-  const [values, setValues] = useState({
-    name: "",
-    tenantId: "",
-    subscriptionId: "",
-    clientId: "",
-    clientSecret: "",
-    resourceGroup: "",
-  });
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const result = await act(
-      () =>
-        api<Connection>(
-          mode === "sandbox" ? "/connections/sandbox" : "/connections",
-          mode === "sandbox" ? { name: values.name } : values,
-        ),
-      c.connectionAdded,
-    );
-    if (result) onCreated(result);
-  }
-  return (
-    <Modal
-      title={mode === "sandbox" ? c.newSandbox : c.connectAzure}
-      onClose={onClose}
-    >
-      <form onSubmit={submit} className="modal-body">
-        <div className="info-bar">
-          {mode === "sandbox" ? c.sandboxHint : c.azureHint}
-        </div>
-        {mode === "azure" && demoAvailable && (
-          <p className="error">{c.demoAzureBlocked}</p>
-        )}
-        <Field
-          label={c.connectionName}
-          value={values.name}
-          onChange={(e) => setValues({ ...values, name: e.target.value })}
-          required
-          maxLength={100}
-        />
-        {mode === "azure" && (
-          <>
-            {(
-              [
-                "tenantId",
-                "subscriptionId",
-                "clientId",
-                "resourceGroup",
-              ] as const
-            ).map((key) => (
-              <Field
-                key={key}
-                label={c[key]}
-                value={values[key]}
-                onChange={(e) =>
-                  setValues({ ...values, [key]: e.target.value })
-                }
-                required
-                maxLength={160}
-                autoComplete="off"
-              />
-            ))}
-            <Field
-              label={c.clientSecret}
-              hint={c.secretsHint}
-              type="password"
-              value={values.clientSecret}
-              onChange={(e) =>
-                setValues({ ...values, clientSecret: e.target.value })
-              }
-              required
-              autoComplete="new-password"
-            />
-          </>
-        )}
-        <div className="form-actions">
-          <button className="button secondary" type="button" onClick={onClose}>
-            {c.cancel}
-          </button>
-          <button
-            className="button primary"
-            disabled={busy || (mode === "azure" && demoAvailable)}
-          >
-            {busy ? (
-              <Spinner />
-            ) : mode === "azure" ? (
-              <KeyRound size={17} />
-            ) : (
-              <FlaskConical size={17} />
-            )}{" "}
-            {mode === "azure" ? c.connect : c.create}
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 

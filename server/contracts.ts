@@ -47,6 +47,7 @@ export type TerraformConfig = {
   resource: Record<string, Record<string, Record<string, unknown>>>;
 };
 export type Run = {
+  missionId?: string;
   id: string;
   connectionId: string;
   title: string;

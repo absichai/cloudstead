@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -16,6 +16,12 @@ import { agentActivity, type AgentId } from "./agent-activity";
 import { useWorkspace } from "./workspace";
 import { date, Empty, Modal, PageHeading, Status } from "./ui";
 import "./home.css";
+import "./missions.css";
+import type { Mission } from "../server/mission-contracts";
+import { api } from "./api";
+import { m } from "./mission-copy";
+import { CloudAudit } from "./discovery";
+import { MissionWizard, MissionDetail } from "./missions";
 
 function AgentPortrait({ id }: { id: AgentId }) {
   const Icon =
@@ -43,12 +49,39 @@ function AgentPortrait({ id }: { id: AgentId }) {
 export function HomePage({ onRequest }: { onRequest: () => void }) {
   const { data, connectionId, canWrite, navigate, openRun } = useWorkspace();
   const [selected, setSelected] = useState<AgentId | null>(null);
+  const [missionKind, setMissionKind] = useState<
+    "webapp" | "terraform-review" | null
+  >(null);
+  const [audit, setAudit] = useState(false);
+  const [mission, setMission] = useState<Mission | null>(null);
+  const [missions, setMissions] = useState<Mission[]>([]);
+  const [missionError, setMissionError] = useState("");
+  useEffect(() => {
+    let current = true;
+    if (!connectionId) {
+      setMissions([]);
+      return;
+    }
+    api<Mission[]>(`/missions?connectionId=${encodeURIComponent(connectionId)}`)
+      .then((items) => {
+        if (current) {
+          setMissions(items);
+          setMissionError("");
+        }
+      })
+      .catch((error) => {
+        if (current) setMissionError(error.message);
+      });
+    return () => {
+      current = false;
+    };
+  }, [connectionId, data.runs]);
   const connection = data.connections.find((item) => item.id === connectionId);
   const runs = data.runs.filter((run) => run.connectionId === connectionId);
   const pending = runs.filter((run) => run.status === "awaiting_approval");
   return (
     <div className="agent-home">
-      <PageHeading title={c.homeTitle} subtitle={c.homeSubtitle}>
+      <PageHeading title={m.title} subtitle={m.subtitle}>
         <button
           className="button primary"
           onClick={connection ? onRequest : () => navigate("connections")}
@@ -58,116 +91,101 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
           {connection ? c.newRequest : c.connectAzure}
         </button>
       </PageHeading>
-      <section className="crew-workspace" aria-label={c.mapTitle}>
-        <div className="crew-toolbar">
+      <section className="mission-entry" aria-label={m.missions}>
+        {(
+          [
+            {
+              id: "audit",
+              title: m.audit,
+              body: m.auditBody,
+              Icon: ShieldCheck,
+            },
+            { id: "webapp", title: m.webapp, body: m.webappBody, Icon: Cloud },
+            {
+              id: "terraform-review",
+              title: m.terraform,
+              body: m.terraformBody,
+              Icon: CodeXml,
+            },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            className={`mission-card mission-card-${item.id}`}
+            disabled={!!connection && !canWrite && item.id !== "audit"}
+            onClick={() => {
+              if (!connection) {
+                navigate("connections");
+                return;
+              }
+              if (item.id === "audit") setAudit(true);
+              else setMissionKind(item.id);
+            }}
+          >
+            <span className="mission-card-icon">
+              <item.Icon size={24} />
+            </span>
+            <strong>{item.title}</strong>
+            <p>{item.body}</p>
+            <ArrowRight size={19} />
+          </button>
+        ))}
+      </section>
+      <section className="mission-team" aria-label={m.crew}>
+        <div className="home-section-heading">
           <div>
-            <span className="crew-eyebrow">{c.workflowMap}</span>
-            <h2>{c.mapTitle}</h2>
+            <h2>{m.crew}</h2>
+            <p>{m.crewBody}</p>
           </div>
           <span className="crew-mode">
-            <i />
-            {connection
-              ? connection.mode === "sandbox"
-                ? c.sandboxMap
-                : c.liveMap
-              : c.noConnection}
+            {connection?.mode === "sandbox"
+              ? c.sandboxMap
+              : connection
+                ? c.liveMap
+                : c.noConnection}
           </span>
         </div>
-        <p className="sr-only" id="crew-description">
-          {c.mapDescription}
-        </p>
-        <div className="crew-map" aria-describedby="crew-description">
-          <svg
-            className="crew-wires"
-            viewBox="0 0 1000 550"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <defs>
-              <marker
-                id="crew-arrow"
-                markerWidth="7"
-                markerHeight="7"
-                refX="6"
-                refY="3.5"
-                orient="auto"
-              >
-                <path d="M0 0 L6 3.5 L0 7" fill="none" stroke="currentColor" />
-              </marker>
-            </defs>
-            <path
-              className="wire-build"
-              d="M285 165 H715"
-              markerEnd="url(#crew-arrow)"
-            />
-            <path
-              className="wire-apply"
-              d="M820 235 V290 Q820 315 790 315 H595"
-              markerEnd="url(#crew-arrow)"
-            />
-            <path
-              className="wire-watch"
-              d="M500 343 V405"
-              markerEnd="url(#crew-arrow)"
-            />
-            <path
-              className="wire-recovery"
-              d="M598 455 H875 Q905 455 905 425 V340 Q905 315 880 315 H820"
-              markerEnd="url(#crew-arrow)"
-            />
-          </svg>
-          <span className="wire-label label-build">{c.planConnection}</span>
-          <span className="wire-label label-watch">{c.metricsConnection}</span>
-          <span className="wire-label label-apply">{c.approvalConnection}</span>
-          <span className="wire-label label-recovery">
-            {c.restartConnection}
-          </span>
-          <div className="cloud-hub">
-            <span className="cloud-hub-icon">
-              <Cloud size={38} />
-            </span>
-            <strong>
-              {connection?.mode === "sandbox" ? c.sandbox : c.azure}
-            </strong>
-            <span>{c.cloudEnvironment}</span>
-          </div>
-          {agents.map((agent, index) => {
+        <div className="mission-team-agents">
+          {agents.map((agent) => {
             const activity = agentActivity(data, connectionId, agent.id);
             return (
               <button
                 key={agent.id}
-                className={`crew-node node-${agent.id}`}
+                className="mission-agent"
                 onClick={() => setSelected(agent.id)}
                 aria-label={`${agent.name}: ${c.agentActivityHint}`}
                 aria-haspopup="dialog"
               >
-                <span className="node-number">0{index + 1}</span>
                 <AgentPortrait id={agent.id} />
-                <span className="node-role">{c.agentRoles[agent.id]}</span>
-                <strong>{agent.name}</strong>
-                <span className={`crew-status crew-status-${activity.status}`}>
-                  <i />
-                  {c.agentStates[activity.status]}
+                <span>
+                  <small>{c.agentRoles[agent.id]}</small>
+                  <strong>{agent.name}</strong>
+                  <span
+                    className={`crew-status crew-status-${activity.status}`}
+                  >
+                    <i />
+                    {c.agentStates[activity.status]}
+                  </span>
                 </span>
-                <span className="node-link">
-                  {c.agentActivityHint}
-                  <ArrowUpRight size={14} />
-                </span>
+                <ArrowUpRight size={16} />
               </button>
             );
           })}
         </div>
-        <div className="crew-caption">
+        <div className="specialist-roles">
           <span>
-            <ShieldCheck size={17} />
-            {c.approvalGate}
+            <ShieldCheck size={15} />
+            <strong>{m.scout}</strong> · {m.scoutBody}
           </span>
-          <span>{c.mapHint}</span>
+          <span>
+            <Box size={15} />
+            <strong>{m.architect}</strong> · {m.architectBody}
+          </span>
+          <span>
+            <CodeXml size={15} />
+            <strong>{m.reviewer}</strong> · {m.reviewerBody}
+          </span>
         </div>
-        <details className="crew-flow">
-          <summary>{c.workflowExplanation}</summary>
-          <p>{c.mapDescription}</p>
-        </details>
         <div className="crew-scope">
           <Cloud size={19} />
           <div>
@@ -183,6 +201,46 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
             <ArrowUpRight size={19} />
           </button>
         </div>
+      </section>
+      <section className="mission-history">
+        <div className="home-section-heading">
+          <h2>{m.missions}</h2>
+          <span className="helper">{m.historyHint}</span>
+        </div>
+        {missionError && (
+          <p className="error" role="alert">
+            {missionError}
+          </p>
+        )}
+        {missions.length ? (
+          <div className="mission-history-list">
+            {missions.slice(0, 5).map((item) => (
+              <button key={item.id} onClick={() => setMission(item)}>
+                <span className="mission-history-icon">
+                  {item.kind === "webapp" ? (
+                    <Cloud size={20} />
+                  ) : (
+                    <CodeXml size={20} />
+                  )}
+                </span>
+                <span>
+                  <strong>{item.title}</strong>
+                  <small>{date(item.createdAt)}</small>
+                </span>
+                <span
+                  className={`mission-status mission-status-${item.status}`}
+                >
+                  {m.statusLabels[item.status] || c.statuses[item.status]}
+                </span>
+                <ArrowUpRight size={16} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          !missionError && (
+            <Empty title={m.noMissions} body={m.noMissionsBody} />
+          )
+        )}
       </section>
       <div className="home-bottom">
         <section className="home-latest">
@@ -223,6 +281,30 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
           )}
         </section>
       </div>
+      {audit && connection && (
+        <CloudAudit
+          connectionId={connection.id}
+          autoRun={canWrite}
+          onClose={() => setAudit(false)}
+        />
+      )}
+      {missionKind && (
+        <MissionWizard
+          kind={missionKind}
+          onClose={() => setMissionKind(null)}
+          onCreated={(item) => {
+            setMissionKind(null);
+            setMission(item);
+            setMissions((previous) => [
+              item,
+              ...previous.filter((existing) => existing.id !== item.id),
+            ]);
+          }}
+        />
+      )}
+      {mission && (
+        <MissionDetail initial={mission} onClose={() => setMission(null)} />
+      )}
       {selected && (
         <AgentActivity
           key={`${selected}-${connectionId}`}

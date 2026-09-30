@@ -11,7 +11,11 @@ import {
 } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { Change, Credentials, TerraformConfig } from "./contracts.js";
-import { fullConfig, validateConfig } from "./policy.js";
+import {
+  fullConfig,
+  validateConfig,
+  validateWebAppSettings,
+} from "./policy.js";
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_DURATION = 15 * 60 * 1000;
@@ -187,7 +191,17 @@ function safeSummary(
         ]
       : type === "azurerm_virtual_network"
         ? ["address_space"]
-        : []),
+        : type === "azurerm_service_plan"
+          ? ["os_type", "sku_name", "worker_count"]
+          : type === "azurerm_linux_web_app"
+            ? [
+                "service_plan_id",
+                "https_only",
+                "public_network_access_enabled",
+                "ftp_publish_basic_authentication_enabled",
+                "webdeploy_publish_basic_authentication_enabled",
+              ]
+            : []),
   ];
   const result: Record<string, unknown> = {};
   for (const key of allowed) {
@@ -201,6 +215,33 @@ function safeSummary(
       item.every((part) => typeof part === "string" && part.length < 64)
     )
       result[key] = item.slice(0, 8);
+  }
+  if (type === "azurerm_linux_web_app") {
+    const site = Array.isArray(object.site_config)
+      ? object.site_config[0]
+      : undefined;
+    const stack = Array.isArray(site?.application_stack)
+      ? site.application_stack[0]
+      : undefined;
+    const identity = Array.isArray(object.identity)
+      ? object.identity[0]
+      : undefined;
+    for (const key of [
+      "always_on",
+      "ftps_state",
+      "minimum_tls_version",
+      "scm_minimum_tls_version",
+      "remote_debugging_enabled",
+    ])
+      if (typeof site?.[key] === "boolean" || typeof site?.[key] === "string")
+        result[key] =
+          typeof site[key] === "string" ? site[key].slice(0, 64) : site[key];
+    if (typeof identity?.type === "string")
+      result.identity = identity.type.slice(0, 64);
+    if (typeof stack?.node_version === "string" && stack.node_version)
+      result.runtime = `Node ${stack.node_version.slice(0, 32)}`;
+    if (typeof stack?.python_version === "string" && stack.python_version)
+      result.runtime = `Python ${stack.python_version.slice(0, 32)}`;
   }
   return result;
 }
@@ -252,6 +293,7 @@ function validateChanges(
           actions?: unknown;
           before?: Record<string, unknown> | null;
           after?: Record<string, unknown> | null;
+          after_unknown?: Record<string, unknown>;
         }
       | undefined;
     if (
@@ -304,6 +346,120 @@ function validateChanges(
         after.public_network_access_enabled !== false
       )
         throw new Error("Terraform storage plan violates the security policy");
+    }
+    if (
+      item.type === "azurerm_service_plan" &&
+      (change.after.os_type !== "Linux" ||
+        change.after.sku_name !== "B1" ||
+        change.after.worker_count !== 1)
+    )
+      throw new Error(
+        "Terraform service plan violates the Linux B1 single-worker policy",
+      );
+    if (item.type === "azurerm_linux_web_app") {
+      const after = change.after;
+      const singleton = (value: unknown): Record<string, unknown> => {
+        if (
+          !Array.isArray(value) ||
+          value.length !== 1 ||
+          !value[0] ||
+          typeof value[0] !== "object" ||
+          Array.isArray(value[0])
+        )
+          throw new Error("Terraform web app plan has an incomplete block");
+        return value[0] as Record<string, unknown>;
+      };
+      const site = singleton(after.site_config);
+      const stack = singleton(site.application_stack);
+      const identity = singleton(after.identity);
+      if (
+        site.remote_debugging_enabled !== false ||
+        (site.app_command_line != null && site.app_command_line !== "") ||
+        (identity.identity_ids != null &&
+          (!Array.isArray(identity.identity_ids) ||
+            identity.identity_ids.length))
+      )
+        throw new Error(
+          "Terraform web app contains unsupported debugging, startup command or assigned identities",
+        );
+      const projection: Record<string, unknown> = {};
+      for (const key of [
+        "always_on",
+        "ftps_state",
+        "minimum_tls_version",
+        "scm_minimum_tls_version",
+        "remote_debugging_enabled",
+      ])
+        projection[key] = site[key];
+      projection.application_stack = Object.fromEntries(
+        Object.entries(stack).filter(
+          ([, value]) =>
+            value !== null &&
+            value !== undefined &&
+            value !== "" &&
+            value !== false,
+        ),
+      );
+      validateWebAppSettings({
+        ...after,
+        identity: { type: identity.type },
+        site_config: projection,
+        app_settings: after.app_settings ?? {},
+      });
+      const configured =
+        config.resource.azurerm_linux_web_app![String(item.name)]!;
+      const label =
+        /^\$\{azurerm_service_plan\.([A-Za-z_][A-Za-z0-9_]{0,63})\.id\}$/.exec(
+          String(configured.service_plan_id),
+        )?.[1];
+      const servicePlan =
+        label && config.resource.azurerm_service_plan?.[label];
+      if (!servicePlan)
+        throw new Error(
+          "Terraform web app references an undeclared service plan",
+        );
+      const expectedId =
+        `/subscriptions/${credentials.subscriptionId}/resourceGroups/${credentials.resourceGroup}/providers/Microsoft.Web/serverFarms/${servicePlan.name}`.toLowerCase();
+      const planned = (
+        (plan.resource_changes ?? []) as Record<string, unknown>[]
+      ).find((resource) => resource.address === `azurerm_service_plan.${label}`)
+        ?.change as
+        | {
+            actions?: string[];
+            after_unknown?: Record<string, unknown>;
+            after?: Record<string, unknown>;
+          }
+        | undefined;
+      if (after.location !== planned?.after?.location)
+        throw new Error("Terraform web app and service plan regions differ");
+      if (typeof after.service_plan_id === "string") {
+        if (
+          after.service_plan_id.toLowerCase() !== expectedId ||
+          change.after_unknown?.service_plan_id === true
+        )
+          throw new Error(
+            "Terraform web app service plan is outside its declared scope",
+          );
+      } else if (
+        after.service_plan_id != null ||
+        change.after_unknown?.service_plan_id !== true ||
+        planned?.actions?.[0] !== "create" ||
+        planned.after_unknown?.id !== true
+      )
+        throw new Error(
+          "Terraform web app service plan ID is unresolved without a declared creation",
+        );
+      if (change.before?.service_plan_id != null) {
+        const prefix =
+          `/subscriptions/${credentials.subscriptionId}/resourceGroups/${credentials.resourceGroup}/providers/Microsoft.Web/serverFarms/`.toLowerCase();
+        if (
+          typeof change.before.service_plan_id !== "string" ||
+          !change.before.service_plan_id.toLowerCase().startsWith(prefix)
+        )
+          throw new Error(
+            "Terraform web app previous service plan is outside connection scope",
+          );
+      }
     }
     if (change.actions[0] !== "no-op")
       result.push({

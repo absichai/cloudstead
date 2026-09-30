@@ -7,6 +7,8 @@ const types = [
   "azurerm_resource_group",
   "azurerm_storage_account",
   "azurerm_virtual_network",
+  "azurerm_service_plan",
+  "azurerm_linux_web_app",
 ] as const;
 const label = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const groupName = /^[A-Za-z0-9_()\-.]{1,90}$/;
@@ -63,6 +65,85 @@ function cidr(value: unknown): boolean {
   return family !== 0 && Number(parts[1]) <= (family === 4 ? 32 : 128);
 }
 
+export function validateWebAppSettings(properties: Record<string, unknown>) {
+  if (
+    properties.https_only !== true ||
+    properties.public_network_access_enabled !== true ||
+    properties.ftp_publish_basic_authentication_enabled !== false ||
+    properties.webdeploy_publish_basic_authentication_enabled !== false
+  )
+    fail("web apps require HTTPS and disabled basic publishing authentication");
+  const identity = record(
+    properties.identity,
+    "web app identity must be an object",
+  );
+  keys(identity, ["type"], ["type"]);
+  if (identity.type !== "SystemAssigned")
+    fail("web app identity must be SystemAssigned");
+  const site = record(properties.site_config, "site_config must be an object");
+  const required = [
+    "always_on",
+    "ftps_state",
+    "minimum_tls_version",
+    "scm_minimum_tls_version",
+    "application_stack",
+  ];
+  keys(
+    site,
+    [...required, "http2_enabled", "remote_debugging_enabled"],
+    required,
+  );
+  if (
+    site.always_on !== true ||
+    site.ftps_state !== "Disabled" ||
+    site.minimum_tls_version !== "1.2" ||
+    site.scm_minimum_tls_version !== "1.2" ||
+    (site.http2_enabled !== undefined && site.http2_enabled !== true) ||
+    (site.remote_debugging_enabled !== undefined &&
+      site.remote_debugging_enabled !== false)
+  )
+    fail("web apps require Always On, TLS 1.2 and disabled FTP/debugging");
+  const stack = record(
+    site.application_stack,
+    "application_stack must be an object",
+  );
+  keys(stack, ["node_version", "python_version"], []);
+  if (
+    Object.keys(stack).length !== 1 ||
+    !(stack.node_version === "22-lts" || stack.python_version === "3.12")
+  )
+    fail("select exactly Node 22 LTS or Python 3.12");
+  if (properties.app_settings !== undefined) {
+    const settings = record(
+      properties.app_settings,
+      "app_settings must be an object",
+    );
+    keys(
+      settings,
+      ["DATABASE_HOST", "DATABASE_NAME", "DATABASE_AUTH"],
+      Object.keys(settings).length
+        ? ["DATABASE_HOST", "DATABASE_NAME", "DATABASE_AUTH"]
+        : [],
+    );
+    if (Object.keys(settings).length) {
+      const host = literal(
+        settings.DATABASE_HOST,
+        /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z][a-zA-Z0-9-]{0,61}[a-zA-Z0-9]$/,
+      );
+      if (
+        isIP(host) ||
+        /(?:^|\.)(?:localhost|local|internal|home|lan)$/i.test(host)
+      )
+        fail("database handoff requires a non-local DNS hostname");
+      literal(settings.DATABASE_NAME, /^[a-zA-Z0-9_]{1,63}$/);
+      if (settings.DATABASE_AUTH !== "managed_identity")
+        fail(
+          "database handoff must use managed_identity; passwords are not accepted",
+        );
+    }
+  }
+}
+
 export function validateConfig(
   input: unknown,
   scope: { resourceGroup: string },
@@ -83,6 +164,10 @@ export function validateConfig(
     resources.azurerm_resource_group === undefined
       ? {}
       : record(resources.azurerm_resource_group, "invalid resource groups");
+  const plans =
+    resources.azurerm_service_plan === undefined
+      ? {}
+      : record(resources.azurerm_service_plan, "invalid service plans");
   function scopedValue(value: unknown, attribute: "name" | "location"): string {
     if (typeof value !== "string") fail("invalid resource reference");
     const match = reference.exec(value);
@@ -117,18 +202,40 @@ export function validateConfig(
           ? ["name", "location"]
           : type === "azurerm_virtual_network"
             ? ["name", "location", "resource_group_name", "address_space"]
-            : [
-                "name",
-                "location",
-                "resource_group_name",
-                "account_tier",
-                "account_replication_type",
-                "https_traffic_only_enabled",
-                "min_tls_version",
-                "allow_nested_items_to_be_public",
-                "shared_access_key_enabled",
-                "public_network_access_enabled",
-              ];
+            : type === "azurerm_service_plan"
+              ? [
+                  "name",
+                  "location",
+                  "resource_group_name",
+                  "os_type",
+                  "sku_name",
+                  "worker_count",
+                ]
+              : type === "azurerm_linux_web_app"
+                ? [
+                    "name",
+                    "location",
+                    "resource_group_name",
+                    "service_plan_id",
+                    "https_only",
+                    "public_network_access_enabled",
+                    "ftp_publish_basic_authentication_enabled",
+                    "webdeploy_publish_basic_authentication_enabled",
+                    "identity",
+                    "site_config",
+                  ]
+                : [
+                    "name",
+                    "location",
+                    "resource_group_name",
+                    "account_tier",
+                    "account_replication_type",
+                    "https_traffic_only_enabled",
+                    "min_tls_version",
+                    "allow_nested_items_to_be_public",
+                    "shared_access_key_enabled",
+                    "public_network_access_enabled",
+                  ];
       keys(
         properties,
         [
@@ -136,7 +243,9 @@ export function validateConfig(
           "tags",
           ...(type === "azurerm_storage_account"
             ? ["account_kind", "access_tier"]
-            : []),
+            : type === "azurerm_linux_web_app"
+              ? ["app_settings"]
+              : []),
         ],
         required,
       );
@@ -146,7 +255,9 @@ export function validateConfig(
           ? /^[a-z0-9]{3,24}$/
           : type === "azurerm_resource_group"
             ? groupName
-            : /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/,
+            : type === "azurerm_linux_web_app"
+              ? /^[a-zA-Z0-9][a-zA-Z0-9-]{0,58}[a-zA-Z0-9]$/
+              : /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/,
       );
       const azureName = `${type}:${String(properties.name).toLowerCase()}`;
       if (azureNames.has(azureName)) fail("duplicate Azure resource name");
@@ -167,6 +278,35 @@ export function validateConfig(
           literal(key, /^[A-Za-z0-9_. -]{1,128}$/);
           literal(value);
         }
+      }
+      if (
+        type === "azurerm_service_plan" &&
+        (properties.os_type !== "Linux" ||
+          properties.sku_name !== "B1" ||
+          properties.worker_count !== 1)
+      )
+        fail("service plans must use Linux B1 with one worker");
+      if (type === "azurerm_linux_web_app") {
+        validateWebAppSettings(properties);
+        const match =
+          typeof properties.service_plan_id === "string" &&
+          /^\$\{azurerm_service_plan\.([A-Za-z_][A-Za-z0-9_]{0,63})\.id\}$/.exec(
+            properties.service_plan_id,
+          );
+        if (!match || !Object.hasOwn(plans, match[1]!))
+          fail("service_plan_id must reference a declared service plan");
+        const plan = record(
+          plans[match[1]!],
+          "invalid referenced service plan",
+        );
+        if (
+          scopedValue(plan.resource_group_name, "name") !== scopeName ||
+          scopedValue(plan.location, "location") !==
+            scopedValue(properties.location, "location")
+        )
+          fail(
+            "web app and service plan must share the selected resource group and region",
+          );
       }
       if (type === "azurerm_storage_account") {
         if (
