@@ -13,6 +13,7 @@ import {
 import { c } from "./copy";
 import { agents, RunTable } from "./overview";
 import { agentActivity, type AgentId } from "./agent-activity";
+import { AgentNetwork, type SpecialistId } from "./agent-network";
 import { useWorkspace } from "./workspace";
 import { date, Empty, Modal, PageHeading, Status } from "./ui";
 import "./home.css";
@@ -52,7 +53,12 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
   const [missionKind, setMissionKind] = useState<
     "webapp" | "terraform-review" | null
   >(null);
-  const [audit, setAudit] = useState(false);
+  const [audit, setAudit] = useState<"latest" | "run" | null>(null);
+  const [coreOpen, setCoreOpen] = useState(false);
+  const [specialist, setSpecialist] = useState<Exclude<
+    SpecialistId,
+    "scout"
+  > | null>(null);
   const [mission, setMission] = useState<Mission | null>(null);
   const [missions, setMissions] = useState<Mission[]>([]);
   const [missionError, setMissionError] = useState("");
@@ -79,6 +85,56 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
   const connection = data.connections.find((item) => item.id === connectionId);
   const runs = data.runs.filter((run) => run.connectionId === connectionId);
   const pending = runs.filter((run) => run.status === "awaiting_approval");
+  const visibleMissions = missions.filter(
+    (item) => item.connectionId === connectionId,
+  );
+  const specialistMissions =
+    specialist === "architect"
+      ? visibleMissions.filter((item) => item.kind === "webapp")
+      : visibleMissions;
+  const missionActions = (
+    <section className="mission-entry" aria-label={m.missions}>
+      {(
+        [
+          {
+            id: "audit",
+            title: m.audit,
+            body: m.auditBody,
+            Icon: ShieldCheck,
+          },
+          { id: "webapp", title: m.webapp, body: m.webappBody, Icon: Cloud },
+          {
+            id: "terraform-review",
+            title: m.terraform,
+            body: m.terraformBody,
+            Icon: CodeXml,
+          },
+        ] as const
+      ).map((item) => (
+        <button
+          key={item.id}
+          className={`mission-card mission-card-${item.id}`}
+          disabled={!!connection && !canWrite && item.id !== "audit"}
+          onClick={() => {
+            setCoreOpen(false);
+            if (!connection) {
+              navigate("connections");
+              return;
+            }
+            if (item.id === "audit") setAudit("run");
+            else setMissionKind(item.id);
+          }}
+        >
+          <span className="mission-card-icon">
+            <item.Icon size={24} />
+          </span>
+          <strong>{item.title}</strong>
+          <p>{item.body}</p>
+          <ArrowRight size={19} />
+        </button>
+      ))}
+    </section>
+  );
   return (
     <div className="agent-home">
       <PageHeading title={m.title} subtitle={m.subtitle}>
@@ -91,117 +147,19 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
           {connection ? c.newRequest : c.connectAzure}
         </button>
       </PageHeading>
-      <section className="mission-entry" aria-label={m.missions}>
-        {(
-          [
-            {
-              id: "audit",
-              title: m.audit,
-              body: m.auditBody,
-              Icon: ShieldCheck,
-            },
-            { id: "webapp", title: m.webapp, body: m.webappBody, Icon: Cloud },
-            {
-              id: "terraform-review",
-              title: m.terraform,
-              body: m.terraformBody,
-              Icon: CodeXml,
-            },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            className={`mission-card mission-card-${item.id}`}
-            disabled={!!connection && !canWrite && item.id !== "audit"}
-            onClick={() => {
-              if (!connection) {
-                navigate("connections");
-                return;
-              }
-              if (item.id === "audit") setAudit(true);
-              else setMissionKind(item.id);
-            }}
-          >
-            <span className="mission-card-icon">
-              <item.Icon size={24} />
-            </span>
-            <strong>{item.title}</strong>
-            <p>{item.body}</p>
-            <ArrowRight size={19} />
-          </button>
-        ))}
-      </section>
-      <section className="mission-team" aria-label={m.crew}>
-        <div className="home-section-heading">
-          <div>
-            <h2>{m.crew}</h2>
-            <p>{m.crewBody}</p>
-          </div>
-          <span className="crew-mode">
-            {connection?.mode === "sandbox"
-              ? c.sandboxMap
-              : connection
-                ? c.liveMap
-                : c.noConnection}
-          </span>
-        </div>
-        <div className="mission-team-agents">
-          {agents.map((agent) => {
-            const activity = agentActivity(data, connectionId, agent.id);
-            return (
-              <button
-                key={agent.id}
-                className="mission-agent"
-                onClick={() => setSelected(agent.id)}
-                aria-label={`${agent.name}: ${c.agentActivityHint}`}
-                aria-haspopup="dialog"
-              >
-                <AgentPortrait id={agent.id} />
-                <span>
-                  <small>{c.agentRoles[agent.id]}</small>
-                  <strong>{agent.name}</strong>
-                  <span
-                    className={`crew-status crew-status-${activity.status}`}
-                  >
-                    <i />
-                    {c.agentStates[activity.status]}
-                  </span>
-                </span>
-                <ArrowUpRight size={16} />
-              </button>
-            );
-          })}
-        </div>
-        <div className="specialist-roles">
-          <span>
-            <ShieldCheck size={15} />
-            <strong>{m.scout}</strong> · {m.scoutBody}
-          </span>
-          <span>
-            <Box size={15} />
-            <strong>{m.architect}</strong> · {m.architectBody}
-          </span>
-          <span>
-            <CodeXml size={15} />
-            <strong>{m.reviewer}</strong> · {m.reviewerBody}
-          </span>
-        </div>
-        <div className="crew-scope">
-          <Cloud size={19} />
-          <div>
-            <span>{c.mapScope}</span>
-            <strong>{connection?.name || c.noConnection}</strong>
-          </div>
-          <p>{connection?.resourceGroup || c.noScope}</p>
-          <button
-            className="icon-button"
-            aria-label={c.connections}
-            onClick={() => navigate("connections")}
-          >
-            <ArrowUpRight size={19} />
-          </button>
-        </div>
-      </section>
+      <AgentNetwork
+        missions={visibleMissions}
+        missionError={missionError}
+        onCore={() => setCoreOpen(true)}
+        onAgent={(id) => {
+          if (id === "scout") {
+            if (connection) setAudit("latest");
+            else navigate("connections");
+          } else if (id === "architect" || id === "reviewer") setSpecialist(id);
+          else setSelected(id);
+        }}
+      />
+      {missionActions}
       <section className="mission-history">
         <div className="home-section-heading">
           <h2>{m.missions}</h2>
@@ -212,9 +170,9 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
             {missionError}
           </p>
         )}
-        {missions.length ? (
+        {visibleMissions.length ? (
           <div className="mission-history-list">
-            {missions.slice(0, 5).map((item) => (
+            {visibleMissions.slice(0, 5).map((item) => (
               <button key={item.id} onClick={() => setMission(item)}>
                 <span className="mission-history-icon">
                   {item.kind === "webapp" ? (
@@ -281,11 +239,93 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
           )}
         </section>
       </div>
+      {coreOpen && (
+        <Modal title={m.core} onClose={() => setCoreOpen(false)} wide>
+          <div className="modal-body core-control">
+            <span className="crew-eyebrow">{m.orchestrator}</span>
+            <p>{m.coreBody}</p>
+            {missionActions}
+            {pending.length > 0 && (
+              <button
+                className="button secondary"
+                onClick={() => {
+                  setCoreOpen(false);
+                  openRun(pending[0].id);
+                }}
+              >
+                {c.needsApproval} · {pending.length}
+                <ArrowRight size={16} />
+              </button>
+            )}
+            <h3>{m.missions}</h3>
+            {missionError ? (
+              <p role="alert" className="error">
+                {missionError}
+              </p>
+            ) : visibleMissions.length ? (
+              <MissionActivityList
+                missions={visibleMissions.slice(0, 5)}
+                onSelect={(item) => {
+                  setCoreOpen(false);
+                  setMission(item);
+                }}
+              />
+            ) : (
+              <Empty title={m.noMissions} body={m.noMissionsBody} />
+            )}
+          </div>
+        </Modal>
+      )}
+      {specialist && (
+        <Modal
+          title={`${m[specialist]} · ${c.agentActivity}`}
+          onClose={() => setSpecialist(null)}
+          wide
+        >
+          <div className="modal-body">
+            <p className="activity-note">{m.specialistHistory}</p>
+            <button
+              className="button primary"
+              disabled={!!connection && !canWrite}
+              onClick={() => {
+                setSpecialist(null);
+                if (!connection) navigate("connections");
+                else
+                  setMissionKind(
+                    specialist === "architect" ? "webapp" : "terraform-review",
+                  );
+              }}
+            >
+              {!connection
+                ? c.connectAzure
+                : specialist === "architect"
+                  ? m.webapp
+                  : m.terraform}
+              <ArrowRight size={16} />
+            </button>
+            {missionError ? (
+              <p role="alert" className="error">
+                {missionError}
+              </p>
+            ) : specialistMissions.length ? (
+              <MissionActivityList
+                missions={specialistMissions}
+                onSelect={(item) => {
+                  setSpecialist(null);
+                  setMission(item);
+                }}
+              />
+            ) : (
+              <Empty title={m.noAgentMissions} body={m.noAgentMissionsBody} />
+            )}
+          </div>
+        </Modal>
+      )}
       {audit && connection && (
         <CloudAudit
           connectionId={connection.id}
-          autoRun={canWrite}
-          onClose={() => setAudit(false)}
+          autoRun={audit === "run" && canWrite}
+          onClose={() => setAudit(null)}
         />
       )}
       {missionKind && (
@@ -314,6 +354,33 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
         />
       )}
     </div>
+  );
+}
+
+function MissionActivityList({
+  missions,
+  onSelect,
+}: {
+  missions: Mission[];
+  onSelect: (mission: Mission) => void;
+}) {
+  return (
+    <ul className="activity-list">
+      {missions.map((item) => (
+        <li key={item.id}>
+          <button className="activity-run" onClick={() => onSelect(item)}>
+            <span>
+              <strong>{item.title}</strong>
+              <small>{date(item.createdAt)}</small>
+            </span>
+            <span className={`mission-status mission-status-${item.status}`}>
+              {m.statusLabels[item.status]}
+            </span>
+            <ArrowUpRight size={16} />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

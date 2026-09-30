@@ -28,7 +28,7 @@ The bootstrap refuses to overwrite existing files. Reuse `.env.demo` on subseque
 - Prepare Linux B1 dev/test web-app hosting with Node 22/Python 3.12, system identity, HTTPS/TLS and optional existing-PostgreSQL metadata handoff. Review, export or plan the generated configuration while retaining managed resources.
 - Download a credential-free DevOps kit for local checks, GitHub Actions or Azure Pipelines. The CI examples read trusted base-branch policy and review candidate JSON; they never deploy or execute candidate Terraform/scripts. See [mission scope](docs/MISSIONS.md).
 
-- Open Home to explore the illustrated agent workflow. Select an agent for its runs, related audit events, and monitor/incident activity, scoped to the selected connection.
+- Open Home to explore the electronic agent network, with Cloudstead Core in the center and six connected roles. Core opens mission control; agents open their saved missions, assessments, runs or monitoring activity, scoped to the selected connection.
 
 - Connect an Azure service principal to one subscription/resource-group scope, synchronize inventory and inspect its resources.
 - Ask the provisioner for a resource group, private storage account or virtual network; review an actual saved OpenTofu plan before approval and execution.
