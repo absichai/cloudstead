@@ -31,6 +31,9 @@ jobs:
           path: |
             docs/design/overview-*.png
             docs/design/agent-activity-*.png
+            docs/design/missions-*.png
+            docs/design/discovery-*.png
+            docs/design/mission-draft-*.png
           retention-days: 7
       - run: node scripts/bootstrap.mjs --self-test
       - run: npm audit --audit-level=high

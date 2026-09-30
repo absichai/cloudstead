@@ -23,3 +23,29 @@ The map, recent work and approval queue follow the sidebar connection selection.
 Screenshots: `overview-desktop.png`, `overview-mobile.png`, `agent-activity-mobile.png`.
 
 Live Azure acceptance and production installation remain separate release gates.
+
+## 2026-09-30: mission-first product evolution
+
+The requested workflow now takes priority over the original overview arrangement: three primary missions (Audit my cloud, Create a web app, Review Terraform), a compact illustrated crew, persisted mission history, and the existing run/approval surface. The previous large workflow map is intentionally replaced by a compact crew strip; this is a product-scope change, not a claim of pixel identity with the original concept. Existing portraits, sidebar, palette, control typography, spacing and native dialogs are reused.
+
+### Current evidence
+
+`npx eslint src tests/browser.spec.ts`, `npm run typecheck`, `npm run build`, and both `npm run test:browser` scenarios pass. The two browser scenarios took 7.4 seconds in the final full run. A final targeted mission run recaptured viewport-bounded dialog screenshots. The original operational workflow remains covered. New browser acceptance verifies:
+
+- Creating a sandbox automatically opens the scoped audit; inventory, real report timestamp, limitations and per-finding evidence render. JSON report download works.
+- Web app choices (Python 3.12 in the test, development scope, explicit no-database default) produce an architecture draft and backend review results. Terraform and DevOps bundle downloads contain the expected files.
+- Creating a plan opens the existing owner approval flow; explicit confirmation completes the simulated web app provisioning.
+- An exported configuration can be reviewed again; mission history survives a page reload. An unsafe storage configuration returns a blocked result with no plan action.
+- Desktop 1505 × 1045 and mobile 390 × 844 render without page-level horizontal overflow; native dialog actions and all existing navigation remain functional. No unhandled browser JavaScript errors were observed.
+
+Current retained captures: `missions-desktop.png`, `missions-mobile.png`, `mission-draft-desktop.png`, `discovery-desktop.png`, and `discovery-mobile.png`. Dialog screenshots are viewport bounded; long reports scroll within the dialog.
+
+### Visual review
+
+The source concept, final mission Home, draft detail and audit report were inspected with `view_image`; mobile Home and audit were inspected separately. The review covered (1) unchanged cool white/navy/cobalt palette, (2) sidebar and header alignment, (3) headline/control typography, (4) compact reuse of the existing illustrated agents, (5) the hierarchy from primary missions to history, (6) readable review/evidence sections, and (7) responsive stacking and overflow containment. No material clipping or inert controls remained in the tested surfaces. New visible mission copy and the removal of the oversized workflow map are intentional requested changes. No fake messages, agent traffic, compliance score or savings estimate was added.
+
+### Honest scope boundaries
+
+Azure discovery onboarding uses three application credentials or locally parsed CLI JSON, followed by accessible subscription/resource-group selection. It labels partial or unavailable enumeration and retains a manual known-scope fallback. Credentials are never written to browser storage and are cleared after successful connection creation. Live credential discovery requires a real customer identity and was not exercised by these sandbox browser tests; backend contract tests cover mocked Azure boundaries.
+
+The guided web app advertises development/test only, B1 capacity, a public HTTPS endpoint and managed identity. Existing PostgreSQL is metadata plus an explicit authentication/connectivity handoff, not a new database. A successful review is readiness to request a plan, never proof of cloud deployment. The saved plan and owner approval remain separate actions.

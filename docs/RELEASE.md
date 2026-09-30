@@ -1,6 +1,6 @@
 # Cloudstead 0.1.0 release candidate
 
-Delivered 29 September 2026. Intended for supervised customer-hosted pilots. The source is in the private `absichai/cloudstead` repository; pull request #1 targets `dev`. No production branch or external cloud infrastructure was modified.
+Delivered 29 September 2026; mission increment verified 30 September 2026. Intended for supervised customer-hosted pilots. The source is in the private `absichai/cloudstead` repository; pull request #1 targets `dev`. No production branch or external cloud infrastructure was modified.
 
 ## Delivered
 
@@ -14,7 +14,7 @@ Delivered 29 September 2026. Intended for supervised customer-hosted pilots. The
 
 ## Verified
 
-24 backend, API, security, provider-contract and native-CLI tests pass without skips in the local environment. Lint, TypeScript, production build and dependency audit pass; npm audit reports no known vulnerabilities in the locked packages at verification time.
+38 backend, API, security, provider-contract and native-CLI tests pass without skips in the local environment. Lint, TypeScript, production build and dependency audit pass; npm audit reports no known vulnerabilities in the locked packages at verification time.
 
 A real OpenTofu executable initialized the signed pinned AzureRM provider and validated all three blueprint resource types without creating cloud resources. The native saved-plan/apply test used the built-in local-only terraform_data resource. Azure REST tests use controlled responses; they do not prove a live customer connection.
 
@@ -25,6 +25,17 @@ The final Docker image built locally and started as UID1000 with a read-only roo
 Independent security review identified and resolved duplicate-scope connection races, stale queued restart approval, monitor-disable races and stale/incomplete metric samples. Regression tests exercise all four. A final review found no additional actionable blocker within the stated pilot scope; this is not a third-party security certification.
 
 CI is defined in `.github/workflows/ci.yml`: Node24 checks, native OpenTofu test, Chromium browser workflow, dependency audit, container build and hardened runtime smoke. Current run results are available from the repository's Actions tab and attached pull request.
+
+## Mission increment — 30 September 2026
+
+- Mission-first Home, illustrated agents and persisted specialist handoffs; desktop/mobile acceptance covers audit, guided web-app draft, static review, saved plan and explicit simulated apply.
+- Azure identity discovery lists accessible subscriptions/resource groups, labels incomplete enumeration and offers manual scope entry. Discovery credentials are not persisted; connecting a scope uses the existing encrypted credential store.
+- Read-only, persisted audits cover selected security settings, governance tags, monitoring evidence and cost investigation limits. Observed risks appear before unknowns and passed checks. No compliance certification or invented savings.
+- Linux B1 App Service plans and web apps support Node 22 and Python 3.12 for dev/test. Both generated configurations passed native validation against the pinned AzureRM provider. Existing PostgreSQL means metadata and an explicit authentication/network handoff; application code deployment remains separate.
+- A downloadable GitHub/Azure DevOps static review kit checks supported Terraform JSON with policy sourced from the protected base branch. Its native Node 24 reviewer is exercised against accepted and rejected configuration. No external repository integration was activated.
+- Independent review identified an audit false-pass during a first metric breach; corrected with a regression for pending, missing and non-finite readings. The existing owner approval, immutable plan and uncertain-run controls remain in force.
+- Azure operator role template includes App Service operations. Its configuration-list permission can expose secrets on pre-existing apps; use a dedicated resource group. The template was not applied to Azure. Live acceptance must verify provider permissions, resource-name availability, real plan/apply and application/database handoffs.
+- No database schema migration: missions and audit reports reuse the existing versioned JSON-record store. No new dependency was added.
 
 ## Remaining release gates
 

@@ -180,7 +180,7 @@ export const c = {
   runTitle: "Run title",
   config: "Terraform JSON",
   configHint:
-    "Native .tf.json resource definitions only. Supports resource groups, private storage and virtual networks. Include all previously managed resources. Modules, provisioners, data sources, custom providers and destroy/replacement plans are blocked.",
+    "Native .tf.json resource definitions only. Supports resource groups, private storage, virtual networks, Linux App Service plans and web apps. Include all previously managed resources. Modules, provisioners, data sources, custom providers and destroy/replacement plans are blocked.",
   upload: "Load .tf.json file",
   plan: "Create plan",
   searchRuns: "Search runs",

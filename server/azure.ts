@@ -1,6 +1,12 @@
 import { ClientSecretCredential } from "@azure/identity";
 import type { CloudResource, Credentials } from "./contracts.js";
 import { AppError, digest } from "./security.js";
+import type {
+  AccessDiscovery,
+  AccessStatus,
+  AzureIdentity,
+  ResourceEvidence,
+} from "./discovery.js";
 const ARM = "https://management.azure.com";
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,6 +40,12 @@ export function assertResourceScope(
     );
 }
 export interface AzureAPI {
+  discoverAccess?(identity: AzureIdentity): Promise<AccessDiscovery>;
+  resourceEvidence?(
+    c: Credentials,
+    resource: CloudResource,
+    signal?: AbortSignal,
+  ): Promise<ResourceEvidence>;
   inventory(c: Credentials): Promise<CloudResource[]>;
   metric(
     c: Credentials,
@@ -44,8 +56,8 @@ export interface AzureAPI {
 }
 export class Azure implements AzureAPI {
   private clients = new Map<string, ClientSecretCredential>();
-  private credential(c: Credentials) {
-    // Connection secrets are immutable in v1. The key contains no secret values.
+  private credential(c: AzureIdentity) {
+    // Rotated secrets use a new credential instance; cache keys never contain plaintext secrets.
     const key = `${c.tenantId}/${c.clientId}/${digest(c.clientSecret)}`;
     let client = this.clients.get(key);
     if (!client) {
@@ -60,24 +72,29 @@ export class Azure implements AzureAPI {
     return client;
   }
   private async request(
-    c: Credentials,
+    c: AzureIdentity & { subscriptionId?: string },
     path: string,
     method = "GET",
+    signal?: AbortSignal,
   ): Promise<{ data: any; status: number }> {
     if (
       !UUID.test(c.tenantId) ||
-      !UUID.test(c.subscriptionId) ||
+      (c.subscriptionId !== undefined && !UUID.test(c.subscriptionId)) ||
       !UUID.test(c.clientId)
     )
       throw new AppError(400, "Azure identifiers must be valid UUIDs.");
     const url = new URL(path, ARM);
-    if (url.origin !== ARM || url.username || url.password)
+    if (url.origin !== ARM || url.username || url.password || url.hash)
       throw new AppError(400, "Untrusted Azure response URL rejected.");
     let token;
     try {
       token = await this.credential(c).getToken(
         "https://management.azure.com/.default",
-        { abortSignal: AbortSignal.timeout(20_000) },
+        {
+          abortSignal: signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
+            : AbortSignal.timeout(20_000),
+        },
       );
     } catch {
       throw new AppError(
@@ -93,7 +110,9 @@ export class Azure implements AzureAPI {
           Authorization: `Bearer ${token.token}`,
           "Content-Type": "application/json",
         },
-        signal: AbortSignal.timeout(25_000),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(25_000)])
+          : AbortSignal.timeout(25_000),
         redirect: "error",
       });
     } catch {
@@ -105,6 +124,11 @@ export class Azure implements AzureAPI {
       );
     }
     if (!response.ok) {
+      try {
+        await response.body?.cancel();
+      } catch {
+        /* Discard provider error bodies without exposing them. */
+      }
       const hint =
         response.status === 403
           ? "Azure denied this action. Check the scoped role assignment."
@@ -113,15 +137,393 @@ export class Azure implements AzureAPI {
             : response.status === 404
               ? "Azure resource was not found. Check the subscription and resource group."
               : `Azure returned HTTP ${response.status}. Inspect Azure activity logs.`;
-      throw new AppError(response.status === 404 ? 404 : 502, hint);
-    }
-    const text = await response.text();
-    if (text.length > 8_000_000)
-      throw new AppError(
-        502,
-        "Azure response exceeded the supported size. Narrow the resource group scope.",
+      throw Object.assign(
+        new AppError(response.status === 404 ? 404 : 502, hint),
+        { azureStatus: response.status },
       );
-    return { status: response.status, data: text ? JSON.parse(text) : {} };
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    if (response.body) {
+      const reader = response.body.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 8_000_000) {
+            await reader.cancel();
+            throw new AppError(
+              502,
+              "Azure response exceeded the supported size. Narrow the resource group scope.",
+            );
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    }
+    const text = Buffer.concat(chunks).toString("utf8");
+    try {
+      return { status: response.status, data: text ? JSON.parse(text) : {} };
+    } catch {
+      throw new AppError(502, "Azure returned an invalid JSON response.");
+    }
+  }
+  async discoverAccess(identity: AzureIdentity): Promise<AccessDiscovery> {
+    if (
+      !UUID.test(identity.tenantId) ||
+      !UUID.test(identity.clientId) ||
+      typeof identity.clientSecret !== "string" ||
+      identity.clientSecret.length < 8 ||
+      identity.clientSecret.length > 2048
+    )
+      throw new AppError(
+        400,
+        "Azure discovery requires valid tenant and application identifiers and a client secret.",
+      );
+    const result: AccessDiscovery = {
+      capturedAt: new Date().toISOString(),
+      subscriptions: [],
+      warnings: [
+        "Only scopes returned by Azure for this identity are listed. A completed list is not proof of access to every group, resource or operation in a subscription.",
+      ],
+      coverage: {
+        scope: "accessible-only",
+        subscriptions: "complete",
+        resourceGroups: "complete",
+        subscriptionsReturned: 0,
+        resourceGroupsReturned: 0,
+      },
+    };
+    const signal = AbortSignal.timeout(120_000);
+    let requests = 0;
+    const readList = async (
+      initial: string,
+      limit: number,
+    ): Promise<{ values: Record<string, unknown>[]; status: AccessStatus }> => {
+      if (limit <= 0) return { values: [], status: "unavailable" };
+      const initialUrl = new URL(initial, ARM);
+      let path = initialUrl.href;
+      const seen = new Set<string>();
+      const values: Record<string, unknown>[] = [];
+      let status: AccessStatus = "complete";
+      for (let page = 0; path; page++) {
+        if (page >= 10 || requests >= 40 || signal.aborted) {
+          status = values.length ? "partial" : "unavailable";
+          break;
+        }
+        if (seen.has(path)) {
+          status = "partial";
+          break;
+        }
+        seen.add(path);
+        let data;
+        try {
+          requests++;
+          ({ data } = await this.request(identity, path, "GET", signal));
+        } catch {
+          status = values.length ? "partial" : "unavailable";
+          break;
+        }
+        if (!data || !Array.isArray(data.value)) {
+          status = values.length ? "partial" : "unavailable";
+          break;
+        }
+        for (const item of data.value) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            status = "partial";
+            continue;
+          }
+          if (values.length >= limit) {
+            status = "partial";
+            break;
+          }
+          values.push(item as Record<string, unknown>);
+        }
+        if (values.length >= limit) {
+          if (data.nextLink || data.value.length > limit) status = "partial";
+          break;
+        }
+        if (
+          data.nextLink === undefined ||
+          data.nextLink === null ||
+          data.nextLink === ""
+        )
+          break;
+        try {
+          if (
+            typeof data.nextLink !== "string" ||
+            data.nextLink.length > 8192 ||
+            data.nextLink.includes("\\") ||
+            [...data.nextLink].some(
+              (character) => character.charCodeAt(0) <= 32,
+            )
+          )
+            throw new Error();
+          const next = new URL(data.nextLink, initialUrl);
+          if (
+            next.origin !== ARM ||
+            next.username ||
+            next.password ||
+            next.hash ||
+            next.pathname.toLowerCase() !== initialUrl.pathname.toLowerCase() ||
+            next.searchParams.get("api-version") !==
+              initialUrl.searchParams.get("api-version") ||
+            [...next.searchParams.keys()].some(
+              (key) =>
+                ![
+                  "api-version",
+                  "$skiptoken",
+                  "$skipToken",
+                  "skiptoken",
+                ].includes(key),
+            )
+          )
+            throw new Error();
+          path = next.href;
+        } catch {
+          status = "partial";
+          break;
+        }
+      }
+      return { values, status };
+    };
+    try {
+      const subscriptions = await readList(
+        "/subscriptions?api-version=2022-12-01",
+        25,
+      );
+      result.coverage.subscriptions = subscriptions.status;
+      const seen = new Set<string>();
+      for (const value of subscriptions.values) {
+        const subscriptionId = value.subscriptionId;
+        if (
+          typeof subscriptionId !== "string" ||
+          !UUID.test(subscriptionId) ||
+          (value.id !== undefined &&
+            (typeof value.id !== "string" ||
+              value.id.toLowerCase() !==
+                `/subscriptions/${subscriptionId}`.toLowerCase()))
+        ) {
+          result.coverage.subscriptions = "partial";
+          continue;
+        }
+        if (seen.has(subscriptionId.toLowerCase())) continue;
+        seen.add(subscriptionId.toLowerCase());
+        const groups = await readList(
+          `/subscriptions/${subscriptionId}/resourcegroups?api-version=2021-04-01`,
+          Math.min(200, 500 - result.coverage.resourceGroupsReturned),
+        );
+        const resourceGroups: Array<{ name: string; location: string }> = [];
+        const names = new Set<string>();
+        for (const group of groups.values) {
+          if (
+            typeof group.name !== "string" ||
+            !/^[a-zA-Z0-9_()-][a-zA-Z0-9_.()-]{0,89}$/.test(group.name) ||
+            group.name.endsWith(".") ||
+            typeof group.id !== "string" ||
+            group.id.toLowerCase() !==
+              `/subscriptions/${subscriptionId}/resourceGroups/${group.name}`.toLowerCase() ||
+            typeof group.location !== "string" ||
+            !/^[a-z0-9]{1,50}$/i.test(group.location)
+          ) {
+            groups.status = "partial";
+            continue;
+          }
+          if (names.has(group.name.toLowerCase())) continue;
+          names.add(group.name.toLowerCase());
+          resourceGroups.push({ name: group.name, location: group.location });
+        }
+        result.subscriptions.push({
+          id: subscriptionId,
+          name:
+            typeof value.displayName === "string"
+              ? value.displayName.slice(0, 120)
+              : subscriptionId,
+          state:
+            typeof value.state === "string"
+              ? value.state.slice(0, 40)
+              : "Unknown",
+          resourceGroups,
+          resourceGroupsStatus: groups.status,
+        });
+        result.coverage.resourceGroupsReturned += resourceGroups.length;
+        if (groups.status !== "complete")
+          result.warnings.push(
+            `Resource-group discovery for subscription ${subscriptionId} is ${groups.status}; access may be scoped, denied, unavailable or limited by safety caps.`,
+          );
+      }
+      result.coverage.subscriptionsReturned = result.subscriptions.length;
+      result.coverage.resourceGroups = !result.subscriptions.length
+        ? "unavailable"
+        : result.subscriptions.every(
+              (s) => s.resourceGroupsStatus === "complete",
+            ) && result.coverage.subscriptions === "complete"
+          ? "complete"
+          : result.subscriptions.every(
+                (s) => s.resourceGroupsStatus === "unavailable",
+              )
+            ? "unavailable"
+            : "partial";
+      if (result.coverage.subscriptions !== "complete")
+        result.warnings.push(
+          "Subscription discovery is incomplete. An empty result does not prove the identity has no scoped resource access; manually connect a known resource group if necessary.",
+        );
+      if (
+        result.coverage.subscriptions === "complete" &&
+        !result.subscriptions.length
+      )
+        result.warnings.push(
+          "Azure returned no visible subscriptions. The selected identity may still require a known scope supplied manually.",
+        );
+      return result;
+    } finally {
+      // Onboarding credentials are ephemeral; do not retain their credential object after discovery.
+      this.clients.delete(
+        `${identity.tenantId}/${identity.clientId}/${digest(identity.clientSecret)}`,
+      );
+    }
+  }
+  async resourceEvidence(
+    c: Credentials,
+    resource: CloudResource,
+    signal?: AbortSignal,
+  ): Promise<ResourceEvidence> {
+    assertResourceScope(resource.id, c);
+    const type = resource.type.toLowerCase();
+    const versions: Record<string, string> = {
+      "microsoft.web/sites": "2024-11-01",
+      "microsoft.storage/storageaccounts": "2023-05-01",
+      "microsoft.keyvault/vaults": "2024-11-01",
+    };
+    const result: ResourceEvidence = {
+      status: "available",
+      source: "azure-arm",
+      observedAt: new Date().toISOString(),
+      properties: {},
+      warnings: [],
+    };
+    if (!Object.hasOwn(versions, type))
+      return { ...result, status: "unsupported" };
+    const expectedType = resource.id
+      .slice(scopePath(c).length + "/providers/".length)
+      .split("/")
+      .slice(0, 2)
+      .join("/")
+      .toLowerCase();
+    if (
+      expectedType !== type ||
+      resource.id.slice(scopePath(c).length + "/providers/".length).split("/")
+        .length !== 3
+    )
+      throw new AppError(
+        400,
+        "Resource ID does not match its supported audit type.",
+      );
+    const read = async (
+      path: string,
+    ): Promise<Record<string, unknown> | null> => {
+      try {
+        const { data } = await this.request(c, path, "GET", signal);
+        if (
+          !data ||
+          typeof data !== "object" ||
+          !data.properties ||
+          typeof data.properties !== "object" ||
+          Array.isArray(data.properties)
+        )
+          throw new Error();
+        if (
+          typeof data.id !== "string" ||
+          data.id.toLowerCase() !== path.split("?")[0]!.toLowerCase()
+        )
+          throw new Error();
+        return data.properties as Record<string, unknown>;
+      } catch (error) {
+        const denied = (error as { azureStatus?: number })?.azureStatus === 403;
+        result.status = Object.keys(result.properties).length
+          ? "partial"
+          : denied
+            ? "denied"
+            : "unavailable";
+        result.warnings.push(
+          denied
+            ? "Azure denied this configuration read."
+            : "Azure configuration read was unavailable or malformed.",
+        );
+        return null;
+      }
+    };
+    const pick = (properties: Record<string, unknown>, keys: string[]) => {
+      for (const key of keys) {
+        const value = properties[key];
+        const stringValues: Record<string, string[]> = {
+          minTlsVersion: ["1.0", "1.1", "1.2", "1.3"],
+          minimumTlsVersion: ["TLS1_0", "TLS1_1", "TLS1_2", "TLS1_3"],
+          publicNetworkAccess: ["Enabled", "Disabled", "SecuredByPerimeter"],
+        };
+        if (
+          typeof value === "string" &&
+          Object.hasOwn(stringValues, key) &&
+          stringValues[key]!.includes(value)
+        )
+          result.properties[key] = value;
+        else if (
+          typeof value === "boolean" &&
+          !Object.hasOwn(stringValues, key)
+        )
+          result.properties[key] = value;
+      }
+    };
+    const properties = await read(
+      `${resource.id}?api-version=${versions[type]}`,
+    );
+    if (!properties) return result;
+    if (type === "microsoft.web/sites") {
+      pick(properties, ["httpsOnly"]);
+      const configuration = await read(
+        `${resource.id}/config/web?api-version=${versions[type]}`,
+      );
+      if (configuration) pick(configuration, ["minTlsVersion"]);
+    } else if (type === "microsoft.storage/storageaccounts") {
+      pick(properties, [
+        "supportsHttpsTrafficOnly",
+        "minimumTlsVersion",
+        "allowBlobPublicAccess",
+        "allowSharedKeyAccess",
+        "publicNetworkAccess",
+      ]);
+      const network = properties.networkAcls;
+      if (network && typeof network === "object" && !Array.isArray(network)) {
+        const action = (network as Record<string, unknown>).defaultAction;
+        if (action === "Allow" || action === "Deny")
+          result.properties.networkDefaultAction = action;
+      }
+    } else pick(properties, ["enableSoftDelete", "enablePurgeProtection"]);
+    const expected =
+      type === "microsoft.web/sites"
+        ? ["httpsOnly", "minTlsVersion"]
+        : type === "microsoft.storage/storageaccounts"
+          ? [
+              "supportsHttpsTrafficOnly",
+              "minimumTlsVersion",
+              "allowBlobPublicAccess",
+              "allowSharedKeyAccess",
+              "publicNetworkAccess",
+              "networkDefaultAction",
+            ]
+          : ["enableSoftDelete", "enablePurgeProtection"];
+    if (expected.some((key) => !Object.hasOwn(result.properties, key))) {
+      result.status = Object.keys(result.properties).length
+        ? "partial"
+        : "unavailable";
+      result.warnings.push(
+        "One or more audited properties were missing or unsupported; those checks remain unknown.",
+      );
+    }
+    return result;
   }
   async inventory(c: Credentials) {
     let path = `${scopePath(c)}/resources?api-version=2021-04-01`;

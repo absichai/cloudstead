@@ -31,3 +31,15 @@ GET /api/health -> {status:'ok'} public minimal health endpoint
 Roles: viewer read-only; operator requests/plans/monitoring; owner approvals/connections/users. UI uses shared types at ../server/contracts.ts. Poll overview every 3 seconds while jobs active; interval 15 seconds otherwise. Sandbox is explicitly labeled and uses simulated cloud actions. No fake Azure success. Actual counts derived from API data, not concept screenshot.
 POST /api/connections/:id/credentials {clientSecret:string} -> Connection (owner; verified read before encrypted replacement; no active or uncertain run)
 POST /api/users/:id/revoke {} -> {ok:true} (owner; cannot revoke self; all target sessions removed immediately)
+
+## Discovery and missions
+
+- `POST /api/discovery/azure` (owner, disabled in demo): tenant/client/secret → bounded accessible subscription/group lists. Credentials are ephemeral until the selected scope is saved through the existing connection endpoint. No IAM mutations.
+- `POST /api/connections/:id/discovery` (owner/operator): sync inventory and persist a readonly evidence report. At most two installation-wide audits, one per connection. `GET` (authenticated) returns latest report/null; incomplete reads remain unknown.
+- `POST /api/missions/webapp` (owner/operator): connectionId, name, environment (`dev|test`), location, runtime (`node22|python312`), owner, database (`none|existing-postgres`), optional databaseHost/databaseName → persisted Architect/Reviewer result. Does not call Terraform or mutate Azure.
+- `POST /api/missions/review` (owner/operator): connectionId, title, resource-only config → persisted static review. Rejected input is not retained/exported.
+- `GET /api/missions?connectionId=UUID` and `GET /api/missions/:id`: authenticated history (latest 100) and result.
+- `POST /api/missions/:id/plan` (owner/operator): creates one run per mission through the existing queue; repeated calls return the same run. A changed successful managed-configuration baseline requires a fresh mission. Owner approval remains a separate action.
+- `GET /api/missions/:id/config` and `/api/missions/:id/devops`: authenticated safe resource-only JSON or a JSON package of source/CI files. No cloud secrets or Terraform state are exported.
+
+Reports and missions use new collections in the existing generic records table; no SQL schema migration is required. Run records may include optional missionId; old records remain valid.

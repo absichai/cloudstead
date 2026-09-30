@@ -16,6 +16,9 @@ Customer-hosted Azure infrastructure control plane for small platform teams and 
 - Polished responsive dashboard: Overview, Agents, Resources, Terraform runs, Monitoring, Connections, Audit, Settings. Real filters, forms, errors, empty states and running states.
 - Docker packaging, backup/restore runbook, least privilege Azure setup script, CI lint/typecheck/tests/build/audit, executable smoke test and screenshots.
 
+## Mission extension (30 September 2026)
+The Home entry point now offers cloud audit, guided web-app architecture and Terraform review. Read-only subscription/group enumeration assists onboarding; execution remains resource-group scoped. Service plans and Linux web apps join the original three supported resource types. Specialist handoffs, restrictions and the portable DevOps review kit are specified in [MISSIONS.md](MISSIONS.md) and [DISCOVERY.md](DISCOVERY.md).
+
 ## Vertical delivery
 1. Authenticate, discover connection, inventory and audit.
 2. Agent request -> proposed Terraform config -> queued plan -> review -> approve -> saved-plan apply.

@@ -23,6 +23,11 @@ The bootstrap refuses to overwrite existing files. Reuse `.env.demo` on subseque
 
 ## What works
 
+- Start with three missions: **Audit my cloud**, **Create a web app**, **Review Terraform**. Scout records observed evidence, Architect produces an explicit design, Reviewer checks policy, then the Terraform operator requests a saved plan for owner approval.
+- Discover subscriptions and resource groups visible to a dedicated Azure identity, or enter a known restricted scope manually; connect and run a scoped security/governance/monitoring assessment. Unknown and partial data stay visible.
+- Prepare Linux B1 dev/test web-app hosting with Node 22/Python 3.12, system identity, HTTPS/TLS and optional existing-PostgreSQL metadata handoff. Review, export or plan the generated configuration while retaining managed resources.
+- Download a credential-free DevOps kit for local checks, GitHub Actions or Azure Pipelines. The CI examples read trusted base-branch policy and review candidate JSON; they never deploy or execute candidate Terraform/scripts. See [mission scope](docs/MISSIONS.md).
+
 - Open Home to explore the illustrated agent workflow. Select an agent for its runs, related audit events, and monitor/incident activity, scoped to the selected connection.
 
 - Connect an Azure service principal to one subscription/resource-group scope, synchronize inventory and inspect its resources.
@@ -44,7 +49,7 @@ First configure your hostname, HTTPS reverse proxy, backup storage and Azure app
 
 This version uses Azure public cloud, one application process and local durable state. It does not provide shared multi-tenant hosting, arbitrary HCL execution, Terraform imports, destructive changes, subnet/private-endpoint provisioning, SSO, key rotation, built-in billing or a high-availability scheduler. Private storage is management-plane provisioning; configure customer network connectivity separately before storing data. A private storage account has public access and shared keys disabled.
 
-Custom JSON is the complete desired configuration for its connection, not a patch. Blueprints preserve previously successful managed resources. A connection supports up to 30 managed resources. Supported files contain a `resource` object with `azurerm_resource_group`, `azurerm_storage_account` and/or `azurerm_virtual_network`; no modules, data sources, provisioners, arbitrary expressions, provider or backend overrides. Export generated configurations from a run for inspection. Saved plans and state are sensitive and are never exposed as downloads.
+Custom JSON is the complete desired configuration for its connection, not a patch. Blueprints preserve previously successful managed resources. A connection supports up to 30 managed resources. Supported files contain a `resource` object with `azurerm_resource_group`, `azurerm_storage_account`, `azurerm_virtual_network`, `azurerm_service_plan` and/or `azurerm_linux_web_app`; no modules, data sources, provisioners, arbitrary expressions, provider or backend overrides. Export generated configurations from a run for inspection. Saved plans and state are sensitive and are never exposed as downloads.
 
 ## Local development and verification
 

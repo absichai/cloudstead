@@ -267,6 +267,7 @@ export class Service {
     input: unknown,
     actor: User,
     agent = "Terraform operator",
+    missionId?: string,
   ) {
     const c = this.connection(connectionId);
     const config = validateConfig(input, { resourceGroup: c.resourceGroup });
@@ -274,6 +275,7 @@ export class Service {
       id: id(),
       connectionId,
       title,
+      ...(missionId ? { missionId } : {}),
       kind: "terraform",
       agent,
       status: "queued",
@@ -650,10 +652,15 @@ export class Service {
     for (const [type, items] of Object.entries(config.resource))
       for (const [key, value] of Object.entries(items)) {
         if (type === "azurerm_resource_group") continue;
-        const azureType =
-          type === "azurerm_storage_account"
-            ? "Microsoft.Storage/storageAccounts"
-            : "Microsoft.Network/virtualNetworks";
+        const azureTypes: Record<string, string> = {
+          azurerm_storage_account: "Microsoft.Storage/storageAccounts",
+          azurerm_virtual_network: "Microsoft.Network/virtualNetworks",
+          azurerm_service_plan: "Microsoft.Web/serverfarms",
+          azurerm_linux_web_app: "Microsoft.Web/sites",
+        };
+        const azureType = azureTypes[type];
+        if (!azureType)
+          throw new AppError(400, "Unsupported sandbox resource type.");
         const name = String(value.name || key);
         const rid = `/subscriptions/${c.subscriptionId}/resourceGroups/${c.resourceGroup}/providers/${azureType}/${name}`;
         const resource = {
