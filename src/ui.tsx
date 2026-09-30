@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useRef,
   useId,
   type ReactNode,
@@ -74,7 +74,8 @@ export function Modal({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Close before React removes the dialog so native focus restoration can run.
+  useLayoutEffect(() => {
     const node = ref.current;
     node?.showModal();
     return () => node?.close();

@@ -7,8 +7,55 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the sandbox" }).click();
   await expect(
-    page.getByRole("heading", { name: "What should your cloud crew work on?" }),
+    page.getByRole("heading", { name: "Your cloud. One connected team." }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Agent network" }),
+  ).toBeVisible();
+  for (const name of ["Solution architect", "DevOps reviewer"]) {
+    await page
+      .getByRole("button", { name: `${name}: View activity`, exact: true })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: `${name} · Agent activity` }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await page
+    .getByRole("button", { name: "Cloud scout: View activity", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Latest cloud assessment" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", {
+      name: "Cloudstead Core: Mission control",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Cloudstead Core", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Create a web app Turn/ })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Create a web app", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  const coreButton = page.getByRole("button", {
+    name: "Cloudstead Core: Mission control",
+    exact: true,
+  });
+  await coreButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Cloudstead Core", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(coreButton).toBeFocused();
   for (const name of ["Provisioner", "Terraform operator", "Watch agent"]) {
     await page
       .getByRole("button", { name: `${name}: View activity`, exact: true })
@@ -248,6 +295,23 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  for (const button of await page
+    .locator(".network-agent, .network-core")
+    .all()) {
+    await button.click({ trial: true });
+  }
+  const coreBox = await page.locator(".network-core").boundingBox();
+  const canvasBox = await page.locator(".network-canvas").boundingBox();
+  expect(
+    Math.abs(
+      coreBox!.x + coreBox!.width / 2 - canvasBox!.x - canvasBox!.width / 2,
+    ),
+  ).toBeLessThan(2);
+  expect(
+    Math.abs(
+      coreBox!.y + coreBox!.height / 2 - canvasBox!.y - canvasBox!.height / 2,
+    ),
+  ).toBeLessThan(2);
   await page.screenshot({
     path: "docs/design/overview-mobile.png",
     fullPage: true,
@@ -418,6 +482,38 @@ test("guided audit, web app mission, Terraform review and exports", async ({
     page.getByRole("button", { name: "Create Terraform plan", exact: true }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Solution architect: View activity",
+      exact: true,
+    })
+    .click();
+  const architect = page.getByRole("dialog", {
+    name: "Solution architect · Agent activity",
+  });
+  await expect(
+    architect.getByRole("button", { name: /Web app: mission-acceptance-dev/ }),
+  ).toBeVisible();
+  await expect(
+    architect.getByRole("button", { name: /Unsafe public storage review/ }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", {
+      name: "DevOps reviewer: View activity",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Unsafe public storage review/ })
+    .click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByText("Changes required before planning", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.screenshot({
     path: "docs/design/missions-desktop.png",
     fullPage: true,
@@ -445,5 +541,22 @@ test("guided audit, web app mission, Terraform review and exports", async ({
     path: "docs/design/discovery-mobile.png",
     fullPage: false,
   });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1505, height: 1045 });
+  await page
+    .getByRole("combobox", { name: "Choose a connection", exact: true })
+    .selectOption({ label: "Northstar sandbox / Sandbox" });
+  await page
+    .getByRole("button", {
+      name: "Cloudstead Core: Mission control",
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("dialog").getByRole("button", {
+      name: /mission-acceptance|Unsafe public storage review/,
+    }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
   expect(errors).toEqual([]);
 });

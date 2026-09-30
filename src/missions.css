@@ -63,82 +63,6 @@
   top: 34px;
   color: #788fb6;
 }
-.mission-team {
-  border: 1px solid #dfe6f0;
-  background: #fbfcff;
-  border-radius: 12px;
-  overflow: hidden;
-}
-.mission-team > .home-section-heading {
-  padding: 22px 24px 0;
-}
-.mission-team-agents {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 0 13px 18px;
-  gap: 8px;
-}
-.mission-agent {
-  display: flex;
-  align-items: center;
-  position: relative;
-  gap: 7px;
-  background: transparent;
-  border: 0;
-  border-radius: 9px;
-  text-align: left;
-  padding: 10px 7px;
-  color: var(--ink);
-  min-width: 0;
-}
-.mission-agent:hover {
-  background: #eff4fd;
-}
-.mission-agent > .agent-portrait {
-  transform: scale(0.82);
-  width: 88px;
-  transform-origin: left center;
-  margin-right: -8px;
-}
-.mission-agent > span:nth-child(2) {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.mission-agent strong {
-  font-size: 13px;
-}
-.mission-agent small {
-  font-size: 9px;
-  text-transform: uppercase;
-  color: var(--muted);
-  letter-spacing: 0.8px;
-}
-.mission-agent > svg {
-  margin-left: auto;
-  color: #8a9dbb;
-}
-.specialist-roles {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin: 0 24px 20px;
-  padding-top: 14px;
-  border-top: 1px solid #e7edf6;
-  font-size: 11px;
-  color: #6b7892;
-}
-.specialist-roles > span {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.specialist-roles strong {
-  color: #435979;
-  font-weight: 550;
-}
 .mission-history {
   margin-top: 27px;
 }
@@ -608,30 +532,6 @@
   .mission-card > strong {
     font-size: 16px;
   }
-  .mission-team-agents {
-    gap: 0;
-    padding: 0 7px 15px;
-  }
-  .mission-agent > .agent-portrait {
-    transform: scale(0.65);
-    width: 70px;
-    margin-right: -12px;
-  }
-  .mission-agent small {
-    font-size: 8px;
-  }
-  .mission-agent strong {
-    font-size: 12px;
-  }
-  .mission-agent > svg {
-    display: none;
-  }
-  .mission-team > .home-section-heading {
-    padding: 20px 20px 0;
-  }
-  .mission-agent {
-    gap: 4px;
-  }
 }
 @media (max-width: 650px) {
   .mission-entry {
@@ -662,39 +562,6 @@
     right: 15px;
     top: 26px;
     width: 16px;
-  }
-  .mission-team > .home-section-heading {
-    flex-direction: column;
-    gap: 10px;
-    padding: 18px 18px 0;
-    align-items: flex-start;
-  }
-  .mission-team-agents {
-    grid-template-columns: 1fr;
-    padding: 0 12px 12px;
-    gap: 1px;
-  }
-  .mission-agent {
-    padding: 2px 7px;
-    gap: 8px;
-  }
-  .mission-agent > .agent-portrait {
-    transform: scale(0.7);
-    width: 77px;
-    margin-right: -10px;
-    height: 90px;
-  }
-  .mission-agent > svg {
-    display: block;
-    margin-right: 10px;
-  }
-  .mission-agent strong {
-    font-size: 13px;
-  }
-  .specialist-roles {
-    margin: 0 18px 17px;
-    font-size: 10px;
-    gap: 10px;
   }
   .mission-history > .home-section-heading {
     align-items: flex-start;

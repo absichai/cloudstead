@@ -1,7 +1,6 @@
 export const m = {
-  title: "What should your cloud crew work on?",
-  subtitle:
-    "Give your specialists a clear mission. Review their evidence before anything changes.",
+  title: "Your cloud. One connected team.",
+  subtitle: "One orchestrator. A crew of specialists. You stay in command.",
   audit: "Audit my cloud",
   auditBody: "Find configuration risks and gaps in your connected Azure scope.",
   webapp: "Create a web app",
@@ -10,9 +9,33 @@ export const m = {
   terraform: "Review Terraform",
   terraformBody:
     "Get a DevOps review of your configuration before you create a run.",
-  crew: "Your specialists",
-  crewBody:
-    "Defined responsibilities. Real results. One approval before every change.",
+  network: "Agent network",
+  networkHeading: "Meet your cloud crew",
+  networkDescription:
+    "Cloudstead Core is the central mission hub. Cloud scout, Solution architect, DevOps reviewer, Provisioner, Terraform operator and Watch agent are connected to it. Select any agent to view its work. Lines show workflow relationships, not live traffic.",
+  core: "Cloudstead Core",
+  orchestrator: "Orchestrator",
+  openCore: "Mission control",
+  coreBody:
+    "Choose a mission and follow the team's saved handoffs. Review the proposed plan before approving any cloud change.",
+  networkRoles: {
+    scout: "Discover",
+    architect: "Design",
+    reviewer: "Review",
+    provisioner: "Build",
+    terraform: "Execute",
+    watch: "Observe",
+  },
+  onDemand: "On demand",
+  networkReviewBlocked: "Review blocked",
+  activityUnavailable: "Activity unavailable",
+  networkApproval: "Changes need your approval",
+  activeRuns: "active runs",
+  awaitingApproval: "awaiting approval",
+  specialistHistory: "Saved work for this agent in the selected connection.",
+  noAgentMissions: "No saved work yet",
+  noAgentMissionsBody:
+    "Start a mission to see this agent's decisions and handoffs here.",
   missions: "Recent missions",
   historyHint: "Drafts, reviews and linked Terraform runs.",
   noMissions: "Your next mission starts here",
