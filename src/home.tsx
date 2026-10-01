@@ -7,13 +7,16 @@ import {
   Plus,
   Clock3,
   Activity,
-  Box,
   CodeXml,
 } from "lucide-react";
 import { c } from "./copy";
 import { agents, RunTable } from "./overview";
 import { agentActivity, type AgentId } from "./agent-activity";
-import { AgentNetwork, type SpecialistId } from "./agent-network";
+import {
+  AgentNetwork,
+  AgentPortrait,
+  type SpecialistId,
+} from "./agent-network";
 import { useWorkspace } from "./workspace";
 import { date, Empty, Modal, PageHeading, Status } from "./ui";
 import "./home.css";
@@ -23,29 +26,6 @@ import { api } from "./api";
 import { m } from "./mission-copy";
 import { CloudAudit } from "./discovery";
 import { MissionWizard, MissionDetail } from "./missions";
-
-function AgentPortrait({ id }: { id: AgentId }) {
-  const Icon =
-    id === "provisioner" ? Box : id === "terraform" ? CodeXml : Activity;
-  return (
-    <span className={`agent-portrait portrait-${id}`} aria-hidden="true">
-      <span className="portrait-orbit" />
-      <span className="robot-antenna" />
-      <span className="robot-head">
-        <span className="robot-visor">
-          <i />
-          <i />
-        </span>
-      </span>
-      <span className="robot-body">
-        <Icon size={21} />
-      </span>
-      <span className="robot-arm arm-left" />
-      <span className="robot-arm arm-right" />
-      <span className="portrait-shadow" />
-    </span>
-  );
-}
 
 export function HomePage({ onRequest }: { onRequest: () => void }) {
   const { data, connectionId, canWrite, navigate, openRun } = useWorkspace();

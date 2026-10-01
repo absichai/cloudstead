@@ -7,7 +7,7 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the sandbox" }).click();
   await expect(
-    page.getByRole("heading", { name: "Your cloud. One connected team." }),
+    page.getByRole("heading", { name: "Your cloud has a crew." }),
   ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Agent network" }),
