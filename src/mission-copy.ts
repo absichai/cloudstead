@@ -1,6 +1,6 @@
 export const m = {
-  title: "Your cloud. One connected team.",
-  subtitle: "One orchestrator. A crew of specialists. You stay in command.",
+  title: "Your cloud has a crew.",
+  subtitle: "Meet your agents. Give them a mission.",
   audit: "Audit my cloud",
   auditBody: "Find configuration risks and gaps in your connected Azure scope.",
   webapp: "Create a web app",
@@ -10,7 +10,7 @@ export const m = {
   terraformBody:
     "Get a DevOps review of your configuration before you create a run.",
   network: "Agent network",
-  networkHeading: "Meet your cloud crew",
+  networkHeading: "Your team",
   networkDescription:
     "Cloudstead Core is the central mission hub. Cloud scout, Solution architect, DevOps reviewer, Provisioner, Terraform operator and Watch agent are connected to it. Select any agent to view its work. Lines show workflow relationships, not live traffic.",
   core: "Cloudstead Core",
@@ -18,14 +18,6 @@ export const m = {
   openCore: "Mission control",
   coreBody:
     "Choose a mission and follow the team's saved handoffs. Review the proposed plan before approving any cloud change.",
-  networkRoles: {
-    scout: "Discover",
-    architect: "Design",
-    reviewer: "Review",
-    provisioner: "Build",
-    terraform: "Execute",
-    watch: "Observe",
-  },
   onDemand: "On demand",
   networkReviewBlocked: "Review blocked",
   activityUnavailable: "Activity unavailable",

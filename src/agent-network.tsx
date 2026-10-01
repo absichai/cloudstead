@@ -18,6 +18,36 @@ import { m } from "./mission-copy";
 
 export type SpecialistId = "scout" | "architect" | "reviewer";
 
+export function AgentPortrait({ id }: { id: AgentId | SpecialistId | "core" }) {
+  const Icon = {
+    provisioner: Box,
+    terraform: CodeXml,
+    watch: Activity,
+    scout: Radar,
+    architect: Layers3,
+    reviewer: ShieldCheck,
+    core: Cpu,
+  }[id];
+  return (
+    <span className={`agent-portrait portrait-${id}`} aria-hidden="true">
+      <span className="portrait-orbit" />
+      <span className="robot-antenna" />
+      <span className="robot-head">
+        <span className="robot-visor">
+          <i />
+          <i />
+        </span>
+      </span>
+      <span className="robot-body">
+        <Icon size={21} />
+      </span>
+      <span className="robot-arm arm-left" />
+      <span className="robot-arm arm-right" />
+      <span className="portrait-shadow" />
+    </span>
+  );
+}
+
 export function AgentNetwork({
   missions,
   missionError,
@@ -47,36 +77,26 @@ export function AgentNetwork({
     {
       id: "scout" as const,
       name: m.scout,
-      role: m.networkRoles.scout,
-      Icon: Radar,
       status: connection ? m.onDemand : c.noConnection,
       tone: "idle",
     },
     {
       id: "provisioner" as const,
       name: c.provisioner,
-      role: m.networkRoles.provisioner,
-      Icon: Box,
     },
     {
       id: "architect" as const,
       name: m.architect,
-      role: m.networkRoles.architect,
-      Icon: Layers3,
       status: specialistStatus,
       tone: "idle",
     },
     {
       id: "terraform" as const,
       name: c.terraform,
-      role: m.networkRoles.terraform,
-      Icon: CodeXml,
     },
     {
       id: "reviewer" as const,
       name: m.reviewer,
-      role: m.networkRoles.reviewer,
-      Icon: ShieldCheck,
       status: missionError
         ? m.activityUnavailable
         : !connection
@@ -89,8 +109,6 @@ export function AgentNetwork({
     {
       id: "watch" as const,
       name: c.watch,
-      role: m.networkRoles.watch,
-      Icon: Activity,
     },
   ];
   return (
@@ -101,7 +119,6 @@ export function AgentNetwork({
     >
       <div className="network-toolbar">
         <div>
-          <span className="network-kicker">{m.network}</span>
           <h2>{m.networkHeading}</h2>
         </div>
         <span className="network-mode">
@@ -123,37 +140,21 @@ export function AgentNetwork({
           aria-hidden="true"
         >
           <g className="network-traces">
-            <path d="M200 106 H342 L402 166 V236 L460 280" />
-            <path d="M800 106 H658 L598 166 V236 L540 280" />
+            <path d="M200 106 C360 106 330 220 460 260" />
+            <path d="M800 106 C640 106 670 220 540 260" />
             <path d="M200 280 H460" />
             <path d="M800 280 H540" />
-            <path d="M200 454 H342 L402 394 V324 L460 280" />
-            <path d="M800 454 H658 L598 394 V324 L540 280" />
-          </g>
-          <g className="network-terminal-points">
-            <circle cx="342" cy="106" r="3" />
-            <circle cx="658" cy="106" r="3" />
-            <circle cx="342" cy="454" r="3" />
-            <circle cx="658" cy="454" r="3" />
-            <circle cx="402" cy="280" r="3" />
-            <circle cx="598" cy="280" r="3" />
+            <path d="M200 454 C360 454 330 340 460 300" />
+            <path d="M800 454 C640 454 670 340 540 300" />
           </g>
         </svg>
-        <div className="core-orbit" aria-hidden="true" />
         <button
           className="network-core"
           onClick={onCore}
           aria-label={`${m.core}: ${m.openCore}`}
           aria-haspopup="dialog"
         >
-          <span className="core-chip" aria-hidden="true">
-            <Cpu />
-            <span className="core-leds">
-              <i />
-              <i />
-              <i />
-            </span>
-          </span>
+          <AgentPortrait id="core" />
           <small>{m.orchestrator}</small>
           <strong>{m.core}</strong>
           <span className="core-action">
@@ -174,11 +175,7 @@ export function AgentNetwork({
               aria-label={`${node.name}: ${c.agentActivityHint}`}
               aria-haspopup="dialog"
             >
-              <span className="agent-circuit-avatar" aria-hidden="true">
-                <node.Icon size={27} />
-                <i />
-              </span>
-              <small>{node.role}</small>
+              <AgentPortrait id={node.id} />
               <strong>{node.name}</strong>
               <span
                 className={`network-status network-status-${activity?.status || node.tone}`}
@@ -186,11 +183,6 @@ export function AgentNetwork({
                 <i />
                 {activity ? c.agentStates[activity.status] : node.status}
               </span>
-              <ArrowUpRight
-                className="network-node-arrow"
-                size={14}
-                aria-hidden="true"
-              />
             </button>
           );
         })}
