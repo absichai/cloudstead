@@ -4,6 +4,11 @@ import type { AzureAPI } from "./azure.js";
 import { assertResourceScope } from "./azure.js";
 import type { Settings } from "./config.js";
 import type {
+  AzureConnection,
+  ComputeAPI,
+  ComputeConnection,
+  ComputeCredentials,
+  ComputeSnapshot,
   Change,
   CloudResource,
   Connection,
@@ -18,6 +23,15 @@ import { AppError, digest } from "./security.js";
 import { blueprint, validateConfig } from "./policy.js";
 import * as terraform from "./terraform.js";
 import { interpret } from "./agents.js";
+import { isAzureConnection, scopeLabel } from "./providers.js";
+import { assertAzureCapability } from "./capabilities.js";
+import { ComputeCloud, sandboxSnapshot } from "./compute.js";
+import {
+  awsConnectionSchema,
+  gcpConnectionSchema,
+  awsCredentialsSchema,
+  gcpCredentialsSchema,
+} from "./cloud-input.js";
 export const connectionSchema = z
   .object({
     name: z.string().trim().min(2).max(80),
@@ -45,10 +59,12 @@ export class Service {
   private checking = new Set<string>();
   private monitorGenerations = new Map<string, number>();
   private stopping = false;
+  private cloudReads = new Set<string>();
   constructor(
     public store: Store,
     public settings: Settings,
     private azure: AzureAPI,
+    private compute: ComputeAPI = new ComputeCloud(),
   ) {}
   private enqueue(fn: () => Promise<void>) {
     if (this.stopping) throw new AppError(503, "The worker is shutting down.");
@@ -105,7 +121,7 @@ export class Service {
         "This subscription and resource group are already connected. Use the existing connection.",
       );
     const resources = await this.azure.inventory(data);
-    const connection: Connection = {
+    const connection: AzureConnection = {
       id: id(),
       name: data.name,
       mode: "azure",
@@ -146,6 +162,212 @@ export class Service {
     });
     return connection;
   }
+  private assertCloudAvailable(connectionId: string) {
+    if (this.cloudReads.has(connectionId))
+      throw new AppError(
+        409,
+        "A connection read or credential replacement is already running. Try again when it finishes.",
+      );
+    if (
+      this.store.db
+        .prepare("SELECT run_id FROM locks WHERE connection_id=?")
+        .get(connectionId)
+    )
+      throw new AppError(
+        409,
+        "Finish or reconcile the active run before refreshing this connection.",
+      );
+  }
+  private duplicateCloud(connection: ComputeConnection) {
+    return this.store
+      .all<Connection>("connections")
+      .some(
+        (c) =>
+          !isAzureConnection(c) &&
+          !c.simulated &&
+          c.mode === connection.mode &&
+          (c.mode === "aws" && connection.mode === "aws"
+            ? c.accountId === connection.accountId &&
+              c.region === connection.region
+            : c.mode === "gcp" &&
+              connection.mode === "gcp" &&
+              c.projectId === connection.projectId),
+      );
+  }
+  async connectCloud(provider: "aws" | "gcp", input: unknown, actor: User) {
+    if (this.settings.demo)
+      throw new AppError(
+        403,
+        "This demonstration cannot store cloud credentials. Use a private installation.",
+      );
+    const base = {
+      id: id(),
+      simulated: false,
+      createdAt: now(),
+      lastSync: null,
+      error: null,
+    };
+    let connection: ComputeConnection;
+    let credentials: ComputeCredentials;
+    if (provider === "aws") {
+      const data = awsConnectionSchema.parse(input);
+      connection = {
+        ...base,
+        mode: "aws",
+        name: data.name,
+        accountId: data.accountId,
+        region: data.region,
+      };
+      credentials = {
+        provider: "aws",
+        accessKeyId: data.accessKeyId,
+        secretAccessKey: data.secretAccessKey,
+        ...(data.sessionToken ? { sessionToken: data.sessionToken } : {}),
+      };
+    } else {
+      const data = gcpConnectionSchema.parse(input);
+      connection = {
+        ...base,
+        mode: "gcp",
+        name: data.name,
+        projectId: data.projectId,
+      };
+      credentials = {
+        provider: "gcp",
+        clientEmail: data.clientEmail,
+        privateKey: data.privateKey,
+      };
+    }
+    if (this.duplicateCloud(connection))
+      throw new AppError(409, "This cloud scope is already connected.");
+    const snapshot = await this.compute.scan(connection, credentials);
+    return this.store.transaction(() => {
+      if (this.duplicateCloud(connection))
+        throw new AppError(409, "This cloud scope is already connected.");
+      this.store.computeCredentials(connection.id, credentials);
+      return this.saveCloudSnapshot(
+        connection,
+        snapshot,
+        actor.email,
+        "connection.created",
+      );
+    });
+  }
+  private saveCloudSnapshot(
+    connection: ComputeConnection,
+    snapshot: ComputeSnapshot,
+    actor: string,
+    action: string,
+  ) {
+    const next = {
+      ...connection,
+      lastSync: snapshot.checkedAt,
+      error:
+        snapshot.coverage.status === "partial"
+          ? "Inventory coverage is partial. Review the audit coverage details."
+          : null,
+    };
+    this.store.put("cloudSnapshots", connection.id, snapshot);
+    this.store.put("inventory", connection.id, snapshot.resources);
+    this.store.put("connections", connection.id, next);
+    this.store.audit(
+      actor,
+      action,
+      connection.id,
+      `${snapshot.resources.length} compute resources observed; ${snapshot.coverage.status} coverage${connection.simulated ? " (simulated)" : ""}.`,
+    );
+    return next;
+  }
+  cloudSandbox(actor: User, provider: "aws" | "gcp", name?: string) {
+    const base = {
+      id: id(),
+      name: name || `${provider.toUpperCase()} sandbox`,
+      simulated: true,
+      createdAt: now(),
+      lastSync: null,
+      error: null,
+    };
+    const connection: ComputeConnection =
+      provider === "aws"
+        ? {
+            ...base,
+            mode: "aws",
+            accountId: "123456789012",
+            region: "us-east-1",
+          }
+        : { ...base, mode: "gcp", projectId: "cloudstead-sandbox" };
+    return this.store.transaction(() =>
+      this.saveCloudSnapshot(
+        connection,
+        sandboxSnapshot(connection),
+        actor.email,
+        "sandbox.created",
+      ),
+    );
+  }
+  async rotateCloudCredentials(
+    connectionId: string,
+    input: unknown,
+    actor: User,
+  ) {
+    const connection = this.connection(connectionId);
+    if (
+      this.settings.demo ||
+      isAzureConnection(connection) ||
+      connection.simulated
+    )
+      throw new AppError(
+        400,
+        "Only live AWS and Google Cloud connections use these credentials.",
+      );
+    this.assertCloudAvailable(connectionId);
+    const credentials: ComputeCredentials =
+      connection.mode === "aws"
+        ? { provider: "aws", ...awsCredentialsSchema.parse(input) }
+        : { provider: "gcp", ...gcpCredentialsSchema.parse(input) };
+    this.cloudReads.add(connectionId);
+    try {
+      const snapshot = await this.compute.scan(connection, credentials);
+      return this.store.transaction(() => {
+        this.store.computeCredentials(connectionId, credentials);
+        return this.saveCloudSnapshot(
+          connection,
+          snapshot,
+          actor.email,
+          "connection.credentials_rotated",
+        );
+      });
+    } finally {
+      this.cloudReads.delete(connectionId);
+    }
+  }
+  private async syncCloud(connection: ComputeConnection, actor: string) {
+    this.assertCloudAvailable(connection.id);
+    this.cloudReads.add(connection.id);
+    try {
+      const snapshot = connection.simulated
+        ? sandboxSnapshot(connection)
+        : await this.compute.scan(
+            connection,
+            this.store.computeCredentials(connection.id),
+          );
+      this.store.transaction(() =>
+        this.saveCloudSnapshot(connection, snapshot, actor, "inventory.synced"),
+      );
+      return snapshot.resources;
+    } catch (error) {
+      this.store.put("connections", connection.id, {
+        ...connection,
+        error:
+          error instanceof AppError
+            ? error.message
+            : "Cloud inventory refresh failed. Check read access and connectivity, then retry.",
+      });
+      throw error;
+    } finally {
+      this.cloudReads.delete(connection.id);
+    }
+  }
   async rotateCredentials(
     connectionId: string,
     clientSecret: string,
@@ -183,7 +405,7 @@ export class Service {
     });
   }
   sandbox(actor: User, name = "Northstar sandbox") {
-    const connection: Connection = {
+    const connection: AzureConnection = {
       id: id(),
       name,
       mode: "sandbox",
@@ -238,6 +460,7 @@ export class Service {
   }
   async sync(connectionId: string, actor: string) {
     const c = this.connection(connectionId);
+    if (!isAzureConnection(c)) return this.syncCloud(c, actor);
     try {
       const resources =
         c.mode === "sandbox"
@@ -270,6 +493,7 @@ export class Service {
     missionId?: string,
   ) {
     const c = this.connection(connectionId);
+    assertAzureCapability(c);
     const config = validateConfig(input, { resourceGroup: c.resourceGroup });
     const run: Run = {
       id: id(),
@@ -308,6 +532,7 @@ export class Service {
       summary: "Validating configuration and creating a saved plan.",
     });
     try {
+      assertAzureCapability(c);
       let result: { changes: Change[]; planHash: string; summary: string };
       if (c.mode === "sandbox") {
         const previous = this.store.get<TerraformConfig>("configs", c.id) || {
@@ -402,9 +627,10 @@ export class Service {
       const resources = await this.sync(c.id, actor.email);
       return {
         run: null,
-        message: `Found ${resources.length} ${c.mode === "sandbox" ? "sample " : ""}resources in ${c.resourceGroup}.`,
+        message: `Found ${resources.length} ${c.mode === "sandbox" ? "sample " : ""}resources in ${scopeLabel(c)}.`,
       };
     }
+    assertAzureCapability(c);
     const started = Date.now();
     const intent = input.blueprint
       ? {
@@ -469,6 +695,7 @@ export class Service {
   approve(runId: string, planHash: string, actor: User) {
     const next = this.store.transaction(() => {
       const run = this.store.require<Run>("runs", runId);
+      assertAzureCapability(this.connection(run.connectionId));
       if (run.status !== "awaiting_approval")
         throw new AppError(409, "This run is not awaiting approval.");
       if (!run.expiresAt || new Date(run.expiresAt).getTime() <= Date.now())
@@ -541,6 +768,7 @@ export class Service {
     const c = this.connection(run.connectionId);
     let mutationStarted = false;
     try {
+      assertAzureCapability(c);
       if (run.kind === "terraform") {
         mutationStarted = true;
         if (c.mode === "azure")
@@ -647,7 +875,7 @@ export class Service {
       });
     }
   }
-  private sandboxResources(c: Connection, config: TerraformConfig) {
+  private sandboxResources(c: AzureConnection, config: TerraformConfig) {
     const resources = this.store.get<CloudResource[]>("inventory", c.id) || [];
     for (const [type, items] of Object.entries(config.resource))
       for (const [key, value] of Object.entries(items)) {
@@ -683,6 +911,7 @@ export class Service {
   addMonitor(input: unknown, actor: User) {
     const data = monitorSchema.parse(input);
     const c = this.connection(data.connectionId);
+    assertAzureCapability(c);
     assertResourceScope(data.resourceId, c, true);
     const resources = this.store.get<CloudResource[]>("inventory", c.id) || [];
     if (
@@ -729,6 +958,7 @@ export class Service {
       monitorId,
     );
     const c = this.connection(monitor.connectionId);
+    assertAzureCapability(c);
     const generation = this.monitorGenerations.get(monitorId) || 0;
     if (!monitor.enabled)
       throw new AppError(409, "Enable the monitor before checking.");
@@ -850,6 +1080,7 @@ export class Service {
       (this.monitorGenerations.get(monitorId) || 0) + 1,
     );
     const monitor = this.store.require<Monitor>("monitors", monitorId);
+    assertAzureCapability(this.connection(monitor.connectionId));
     const next = {
       ...monitor,
       enabled,
@@ -876,6 +1107,7 @@ export class Service {
         incident.monitorId,
       );
       const c = this.connection(incident.connectionId);
+      assertAzureCapability(c);
       assertResourceScope(monitor.resourceId, c, true);
       if (incident.runId)
         throw new AppError(

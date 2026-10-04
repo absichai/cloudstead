@@ -3,7 +3,7 @@ import type { AzureAPI } from "./azure.js";
 import { assertResourceScope, scopePath } from "./azure.js";
 import type {
   CloudResource,
-  Connection,
+  AzureConnection,
   Credentials,
   Monitor,
 } from "./contracts.js";
@@ -55,7 +55,8 @@ export type DiscoveryReport = {
   version: 1;
   connectionId: string;
   checkedAt: string;
-  mode: "azure" | "sandbox";
+  mode: "azure" | "sandbox" | "aws" | "gcp";
+  simulated?: boolean;
   summary: {
     resourceCount: number;
     resourceTypes: Array<{ type: string; count: number }>;
@@ -88,7 +89,7 @@ const supported = new Set([
 export async function auditConnection(
   azure: AzureAPI,
   credentials: Credentials | null,
-  connection: Connection,
+  connection: AzureConnection,
   inventory: CloudResource[],
   monitors: Monitor[],
 ): Promise<DiscoveryReport> {

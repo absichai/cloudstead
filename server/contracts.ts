@@ -1,6 +1,6 @@
 export type Role = "owner" | "operator" | "viewer";
 export type User = { id: string; email: string; role: Role };
-export type Connection = {
+export type AzureConnection = {
   id: string;
   name: string;
   mode: "sandbox" | "azure";
@@ -12,6 +12,54 @@ export type Connection = {
   lastSync: string | null;
   error: string | null;
 };
+export type ComputeConnectionBase = {
+  id: string;
+  name: string;
+  simulated: boolean;
+  createdAt: string;
+  lastSync: string | null;
+  error: string | null;
+};
+export type AwsConnection = ComputeConnectionBase & {
+  mode: "aws";
+  accountId: string;
+  region: string;
+};
+export type GcpConnection = ComputeConnectionBase & {
+  mode: "gcp";
+  projectId: string;
+};
+export type ComputeConnection = AwsConnection | GcpConnection;
+export type Connection = AzureConnection | ComputeConnection;
+export type ComputeCredentials =
+  | {
+      provider: "aws";
+      accessKeyId: string;
+      secretAccessKey: string;
+      sessionToken?: string;
+    }
+  | { provider: "gcp"; clientEmail: string; privateKey: string };
+export type ComputeSnapshot = {
+  resources: CloudResource[];
+  findings: import("./discovery.js").DiscoveryFinding[];
+  checkedAt: string;
+  coverage: {
+    status: "complete" | "partial";
+    services: Array<{
+      name: string;
+      status: "complete" | "partial" | "unavailable";
+      count: number;
+    }>;
+    warnings: string[];
+    truncated: boolean;
+  };
+};
+export interface ComputeAPI {
+  scan(
+    connection: ComputeConnection,
+    credentials: ComputeCredentials,
+  ): Promise<ComputeSnapshot>;
+}
 export type Credentials = {
   tenantId: string;
   subscriptionId: string;

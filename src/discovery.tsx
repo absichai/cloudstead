@@ -9,6 +9,8 @@ import {
 import type { DiscoveryReport } from "../server/discovery";
 import { api, download } from "./api";
 import { c } from "./copy";
+import { cloud, connectionLabel } from "./cloud-copy";
+import { scopeLabel } from "../server/providers";
 import { m } from "./mission-copy";
 import { date, Empty, Modal, Spinner } from "./ui";
 import { useWorkspace } from "./workspace";
@@ -48,6 +50,8 @@ export function CloudAudit({
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setReport(null);
+    setError("");
     api<DiscoveryReport | null>(
       `/connections/${connectionId}/discovery`,
       autoRun ? {} : undefined,
@@ -73,7 +77,10 @@ export function CloudAudit({
           <div>
             <strong>{connection?.name}</strong>
             <p>
-              {connection?.resourceGroup} · {m.auditScope}
+              {connection
+                ? `${connectionLabel(connection)} · ${scopeLabel(connection)}`
+                : ""}{" "}
+              · {cloud.auditScope}
             </p>
           </div>
           {canWrite && (
@@ -121,7 +128,7 @@ export function DiscoveryResults({ report }: { report: DiscoveryReport }) {
   );
   return (
     <div className="discovery-report">
-      {report.mode === "sandbox" && (
+      {(report.mode === "sandbox" || report.simulated) && (
         <div className="info-bar">{m.sandboxEvidence}</div>
       )}
       <div className="audit-summary">
@@ -169,7 +176,7 @@ export function DiscoveryResults({ report }: { report: DiscoveryReport }) {
       </div>
       <details className="coverage-details">
         <summary>{m.limitations}</summary>
-        <p>{m.auditBoundary}</p>
+        <p>{cloud.reportBoundary}</p>
         <dl className="detail-grid">
           <div>
             <dt>{m.detailsAvailable}</dt>

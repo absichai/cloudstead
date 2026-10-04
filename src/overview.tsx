@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import type { Run } from "../server/contracts";
 import { c } from "./copy";
+import { cloud } from "./cloud-copy";
+import { isAzureConnection, scopeLabel } from "../server/providers";
 import { api } from "./api";
 import { date, PageHeading, Panel, Spinner, Status, Field } from "./ui";
 import { ConnectionSelect, useWorkspace } from "./workspace";
@@ -103,13 +105,15 @@ export function Composer({ onDone }: { onDone?: () => void }) {
   const [blueprint, setBlueprint] = useState("resource-group");
   const [name, setName] = useState("");
   const [location, setLocation] = useState("westeurope");
-  const scope =
-    data.connections.find((c) => c.id === connectionId)?.resourceGroup || "";
+  const connection = data.connections.find((c) => c.id === connectionId);
+  const readOnly = !!connection && !isAzureConnection(connection);
+  const scope = connection ? scopeLabel(connection) : "";
   useEffect(() => {
     setName(blueprint === "resource-group" ? scope : "");
   }, [blueprint, scope]);
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (readOnly) return;
     const result = await act(() =>
       api<{ run: Run | null; message: string }>("/agent", {
         connectionId,
@@ -127,14 +131,15 @@ export function Composer({ onDone }: { onDone?: () => void }) {
   return (
     <section className="composer" id="request-composer">
       <h2>{c.composer}</h2>
-      {!canWrite ? (
-        <p>{c.viewerHint}</p>
+      {!canWrite || readOnly ? (
+        <p>{readOnly ? cloud.readOnlyHint : c.viewerHint}</p>
       ) : (
         <form onSubmit={submit}>
           <div className="composer-options">
             <label className="field">
               <span>{c.connection}</span>
               <ConnectionSelect
+                azureOnly
                 value={connectionId}
                 onChange={setConnectionId}
               />

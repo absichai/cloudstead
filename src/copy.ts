@@ -167,7 +167,8 @@ export const c = {
   menu: "Open navigation",
   closeMenu: "Close navigation",
   skip: "Skip to content",
-  resourceSubtitle: "Discover what is running in your connected Azure scope.",
+  resourceSubtitle:
+    "Discover the resources visible in your connected cloud scope.",
   searchResources: "Search resources",
   sync: "Sync inventory",
   noResources: "No resources discovered",
@@ -239,11 +240,11 @@ export const c = {
   viewRun: "View run",
   evidence: "Evidence",
   connectionsSubtitle:
-    "Connect your Azure subscription with an explicitly scoped identity.",
+    "Connect Azure, AWS or Google Cloud with an explicitly scoped identity.",
   newSandbox: "Add sandbox",
   noConnections: "Connect your first workspace",
   noConnectionsBody:
-    "Connect an Azure resource group or explore the complete workflow in an isolated sandbox.",
+    "Connect a cloud scope or explore simulated Azure, AWS and Google Cloud samples.",
   tenantId: "Tenant ID",
   subscriptionId: "Subscription ID",
   clientId: "Application (client) ID",
@@ -254,7 +255,7 @@ export const c = {
   setupGuide: "Azure setup guide",
   sandboxHint:
     "The sandbox simulates plans, resources and monitor incidents. It does not contact Azure.",
-  verifiedScope: "Scoped resource group",
+  verifiedScope: "Verified inventory access",
   connectionName: "Connection name",
   secretsHint: "The secret is encrypted at rest and is never shown again.",
   auditSubtitle:

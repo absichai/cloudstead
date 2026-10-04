@@ -1771,3 +1771,39 @@ summary {
     scroll-behavior: auto !important;
   }
 }
+
+.provider-choices {
+  display: grid;
+  gap: 12px;
+}
+.provider-choice {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+.provider-choice > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.provider-choice strong,
+.provider-choice small {
+  display: block;
+}
+.provider-choice small {
+  font-weight: 400;
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.connection-heading .mode-label {
+  white-space: normal;
+  max-width: 230px;
+}
+@media (max-width: 480px) {
+  .provider-choice {
+    flex-wrap: wrap;
+  }
+  .provider-choice .mode-label {
+    margin-left: 0;
+  }
+}

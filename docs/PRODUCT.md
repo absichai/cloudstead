@@ -22,4 +22,8 @@ The live implementation follows the same approval states but executes OpenTofu a
 
 Record how many approved changes complete without manual intervention, time from request to reviewed plan, rejected unsafe requests, incident noise, restart outcomes and operator time spent. Compare these with the customer's existing process; do not promise savings before measurement.
 
-Out of scope for this offer: unrestricted Terraform/HCL, autonomous production remediation, deletion/replacement, application data access, Kubernetes management, other clouds, compliance certification, shared SaaS tenancy, SSO, automatic billing and uptime guarantees. Add a capability when repeated pilot demand and its operational controls justify it.
+Out of scope for this offer: unrestricted Terraform/HCL, autonomous production remediation, deletion/replacement, application data access, Kubernetes management, AWS/GCP provisioning or monitoring, compliance certification, shared SaaS tenancy, SSO, automatic billing and uptime guarantees. Add a capability when repeated pilot demand and its operational controls justify it.
+
+## Optional compute visibility
+
+The same installation can connect an AWS account/region or Google Cloud project for a limited compute assessment. This expands read visibility, not the Azure operational pilot's change scope. Start a demo with an AWS or GCP sample, inspect the coverage limits, then connect dedicated read credentials for a customer-approved live acceptance run. Do not promise whole-estate discovery, cost optimization or remediation on these clouds.

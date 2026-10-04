@@ -1,4 +1,4 @@
-# Read-only Azure discovery and audit
+# Read-only cloud discovery and audit
 
 Onboarding discovery authenticates the supplied service principal and lists subscriptions and resource groups returned to that identity. Credentials are not persisted by discovery, and the in-memory credential cache entry is released when it ends. Saving a selected group uses the existing connection flow.
 
@@ -23,7 +23,7 @@ Only exact scoped resource GETs are allowed. Returned ARM resource IDs must matc
 
 App Service configuration reads additionally require `Microsoft.Web/sites/config/read`; Key Vault protection reads require `Microsoft.KeyVault/vaults/read`. Missing read permissions do not cause automatic permission changes. The existing provisioning role intentionally does not grant every possible audit read. Review additions with the customer's administrator; no key-listing, vault secret or data-plane rights are needed.
 
-Sandbox reports contain deterministic simulated configuration evidence, clearly labeled at report and finding level. They make no Azure requests.
+Sandbox reports contain deterministic simulated configuration evidence, clearly labeled at report and finding level. They make no cloud-provider requests.
 
 ## Microsoft API references
 
@@ -34,3 +34,13 @@ Sandbox reports contain deterministic simulated configuration evidence, clearly 
 - [Key Vault management GET, API 2024-11-01](https://learn.microsoft.com/en-us/rest/api/keyvault/keyvault/vaults/get?view=rest-keyvault-keyvault-2024-11-01) and [soft-delete/purge-protection behavior](https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview).
 
 These contracts were checked against Microsoft documentation. Live customer Azure permission and API acceptance remain a separate release check.
+
+## AWS and Google Cloud compute audits
+
+Foreign connections reuse the same inventory and assessment screens, but use dedicated read adapters. AWS is scoped to one verified account and public-cloud region, with EC2 instances and security groups. Google Cloud is scoped to one project, with Compute Engine instances and VPC firewall rules. A completed result means only that these supported lists were consumed; it is not proof of full estate access.
+
+Assessments inspect owner/environment tags or labels, observed VM public-address assignment and broad ingress configuration. Recommendations require the customer's existing change process. No findings create changes, deployments or monitors on these providers. A public address or permissive rule does not establish effective end-to-end exposure: routing, attachment, priorities, firewall policies, application behavior and IAM are not comprehensively evaluated.
+
+Scans are bounded to 120 seconds, 20 pages and 2,000 resources per service. Partial list results, denied services and truncation are recorded explicitly. Completely failed refreshes retain previous saved evidence and report an error. Successful credential replacement is serialized against refreshes so older reads cannot overwrite replacement results. Native SDK errors and raw response payloads are not returned or persisted as evidence.
+
+Credentials are explicit and provider-specific. AWS supports session credentials; an expired session requires owner replacement. Google Cloud accepts only selected service-account email/private-key fields, with fixed authentication and API destinations. No arbitrary credential file, host command, endpoint, token URI or default-host identity fallback is accepted. See [AWS setup](AWS-SETUP.md) and [Google Cloud setup](GCP-SETUP.md).

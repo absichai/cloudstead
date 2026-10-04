@@ -2,7 +2,13 @@ import { DatabaseSync } from "node:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { AuditEvent, Credentials, Run, User } from "./contracts.js";
+import type {
+  AuditEvent,
+  Credentials,
+  ComputeCredentials,
+  Run,
+  User,
+} from "./contracts.js";
 import { AppError, seal, unseal } from "./security.js";
 export const now = () => new Date().toISOString();
 export const id = () => randomUUID();
@@ -14,7 +20,8 @@ type Collection =
   | "inventory"
   | "configs"
   | "missions"
-  | "discoveries";
+  | "discoveries"
+  | "cloudSnapshots";
 export class Store {
   db: DatabaseSync;
   constructor(
@@ -138,6 +145,20 @@ export class Store {
       .get(connectionId) as { ciphertext: string } | undefined;
     if (!row) throw new AppError(409, "Connection credentials are missing.");
     return unseal<Credentials>(row.ciphertext, this.key, connectionId);
+  }
+  computeCredentials(
+    connectionId: string,
+    value?: ComputeCredentials,
+  ): ComputeCredentials {
+    if (value)
+      this.db
+        .prepare("INSERT OR REPLACE INTO secrets VALUES (?,?)")
+        .run(connectionId, seal(value, this.key, connectionId));
+    const row = this.db
+      .prepare("SELECT ciphertext FROM secrets WHERE id=?")
+      .get(connectionId) as { ciphertext: string } | undefined;
+    if (!row) throw new AppError(409, "Connection credentials are missing.");
+    return unseal<ComputeCredentials>(row.ciphertext, this.key, connectionId);
   }
   userByEmail(email: string) {
     return this.db

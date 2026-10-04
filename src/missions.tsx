@@ -14,6 +14,8 @@ import type { Mission, WebAppRequest } from "../server/mission-contracts";
 import type { Run } from "../server/contracts";
 import { api, download } from "./api";
 import { c } from "./copy";
+import { cloud } from "./cloud-copy";
+import { isAzureConnection } from "../server/providers";
 import { m } from "./mission-copy";
 import { date, Field, Modal, Spinner } from "./ui";
 import { ConnectionSelect, useWorkspace } from "./workspace";
@@ -43,6 +45,8 @@ export function MissionWizard({
   const [config, setConfig] = useState("");
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const target = data.connections.find((item) => item.id === connectionId);
+    if (!target || !isAzureConnection(target)) return;
     if (kind === "webapp" && step < 2) {
       setStep(step + 1);
       return;
@@ -71,6 +75,12 @@ export function MissionWizard({
     }
   }
   const connection = data.connections.find((x) => x.id === connectionId);
+  if (connection && !isAzureConnection(connection))
+    return (
+      <Modal title={m.missions} onClose={onClose}>
+        <p className="modal-body">{cloud.readOnlyHint}</p>
+      </Modal>
+    );
   return (
     <Modal
       title={kind === "webapp" ? m.webapp : m.terraform}
@@ -101,7 +111,11 @@ export function MissionWizard({
         {(kind === "terraform-review" || step === 0) && (
           <label className="field">
             <span>{c.connection}</span>
-            <ConnectionSelect value={connectionId} onChange={setConnectionId} />
+            <ConnectionSelect
+              azureOnly
+              value={connectionId}
+              onChange={setConnectionId}
+            />
           </label>
         )}
         {kind === "webapp" ? (
@@ -404,6 +418,7 @@ export function MissionDetail({
     (x) => x.id === mission.connectionId,
   );
   async function plan() {
+    if (!connection || !isAzureConnection(connection)) return;
     const run = await act(
       () => api<Run>(`/missions/${mission.id}/plan`, {}),
       c.planCreated,
@@ -592,7 +607,9 @@ export function MissionDetail({
             </button>
           ) : (
             mission.review.verdict === "ready" &&
-            canWrite && (
+            canWrite &&
+            connection &&
+            isAzureConnection(connection) && (
               <button
                 className="button primary"
                 disabled={busy}

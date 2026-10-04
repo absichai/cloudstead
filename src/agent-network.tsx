@@ -14,6 +14,8 @@ import { agentActivity, type AgentId } from "./agent-activity";
 import { agents } from "./overview";
 import { useWorkspace } from "./workspace";
 import { c } from "./copy";
+import { cloud, connectionLabel } from "./cloud-copy";
+import { isAzureConnection } from "../server/providers";
 import { m } from "./mission-copy";
 
 export type SpecialistId = "scout" | "architect" | "reviewer";
@@ -61,6 +63,7 @@ export function AgentNetwork({
 }) {
   const { data, connectionId, navigate } = useWorkspace();
   const connection = data.connections.find((item) => item.id === connectionId);
+  const readOnly = !!connection && !isAzureConnection(connection);
   const runs = data.runs.filter((item) => item.connectionId === connectionId);
   const pending = runs.filter(
     (item) => item.status === "awaiting_approval",
@@ -122,11 +125,7 @@ export function AgentNetwork({
           <h2>{m.networkHeading}</h2>
         </div>
         <span className="network-mode">
-          {connection?.mode === "sandbox"
-            ? c.sandboxMap
-            : connection
-              ? c.liveMap
-              : c.noConnection}
+          {connection ? connectionLabel(connection) : c.noConnection}
         </span>
       </div>
       <p id="network-description" className="sr-only">
@@ -178,10 +177,14 @@ export function AgentNetwork({
               <AgentPortrait id={node.id} />
               <strong>{node.name}</strong>
               <span
-                className={`network-status network-status-${activity?.status || node.tone}`}
+                className={`network-status network-status-${readOnly && node.id !== "scout" ? "idle" : activity?.status || node.tone}`}
               >
                 <i />
-                {activity ? c.agentStates[activity.status] : node.status}
+                {readOnly && node.id !== "scout"
+                  ? cloud.azureOnly
+                  : activity
+                    ? c.agentStates[activity.status]
+                    : node.status}
               </span>
             </button>
           );
@@ -201,12 +204,12 @@ export function AgentNetwork({
           onClick={() => navigate("connections")}
         >
           <Cloud size={17} />
-          <span>{connection?.name || c.connectAzure}</span>
+          <span>{connection?.name || cloud.connect}</span>
           <ArrowUpRight size={14} />
         </button>
         <span>
           <ShieldCheck size={14} />
-          {m.networkApproval}
+          {readOnly ? cloud.readOnly : m.networkApproval}
         </span>
       </footer>
     </section>

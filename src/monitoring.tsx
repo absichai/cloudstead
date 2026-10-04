@@ -11,6 +11,8 @@ import {
 import type { Monitor, Run } from "../server/contracts";
 import { api } from "./api";
 import { c } from "./copy";
+import { cloud, connectionLabel } from "./cloud-copy";
+import { isAzureConnection } from "../server/providers";
 import {
   date,
   Empty,
@@ -23,18 +25,25 @@ import {
 } from "./ui";
 import { ConnectionSelect, useWorkspace } from "./workspace";
 export function MonitoringPage() {
-  const { data, canWrite, act, busy, openRun } = useWorkspace();
+  const { data, connectionId, canWrite, act, busy, openRun } = useWorkspace();
+  const selected = data.connections.find((item) => item.id === connectionId);
+  const readOnly = !!selected && !isAzureConnection(selected);
   const [create, setCreate] = useState(false);
   return (
     <>
       <PageHeading title={c.monitoring} subtitle={c.monitoringSubtitle}>
         {canWrite && (
-          <button className="button primary" onClick={() => setCreate(true)}>
+          <button
+            className="button primary"
+            disabled={readOnly}
+            onClick={() => setCreate(true)}
+          >
             <Plus size={18} />
             {c.newMonitor}
           </button>
         )}
       </PageHeading>
+      {readOnly && <p className="info-bar">{cloud.readOnlyHint}</p>}
       <Panel title={c.monitors}>
         {data.monitors.length ? (
           <div className="monitor-list">
@@ -50,7 +59,9 @@ export function MonitoringPage() {
                       <h3>{m.name}</h3>
                       <p>
                         {connection?.name} ·{" "}
-                        {connection?.mode === "sandbox" ? c.sandbox : c.azure}
+                        {connection
+                          ? connectionLabel(connection)
+                          : c.noConnection}
                       </p>
                     </div>
                     <Status value={m.enabled ? m.status : c.paused} />
@@ -79,7 +90,7 @@ export function MonitoringPage() {
                     </span>
                   </div>
                   {m.error && <p className="error">{m.error}</p>}
-                  {canWrite && (
+                  {canWrite && connection && isAzureConnection(connection) && (
                     <div className="button-row">
                       <button
                         className="button secondary small"
@@ -152,6 +163,11 @@ export function MonitoringPage() {
                   </button>
                 ) : (
                   canWrite &&
+                  data.connections.some(
+                    (item) =>
+                      item.id === incident.connectionId &&
+                      isAzureConnection(item),
+                  ) &&
                   incident.status === "open" && (
                     <button
                       className="button secondary small"
@@ -190,6 +206,8 @@ function MonitorForm({ onClose }: { onClose: () => void }) {
   const [consecutive, setConsecutive] = useState(2);
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const target = data.connections.find((item) => item.id === connectionId);
+    if (!target || !isAzureConnection(target)) return;
     const result = await act(
       () =>
         api<Monitor>("/monitors", {
@@ -209,7 +227,11 @@ function MonitorForm({ onClose }: { onClose: () => void }) {
         <p className="helper">{c.monitorHint}</p>
         <label className="field">
           <span>{c.connection}</span>
-          <ConnectionSelect value={connectionId} onChange={setConnectionId} />
+          <ConnectionSelect
+            azureOnly
+            value={connectionId}
+            onChange={setConnectionId}
+          />
         </label>
         <Field
           label={c.monitorName}

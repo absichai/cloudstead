@@ -10,6 +10,8 @@ import {
   CodeXml,
 } from "lucide-react";
 import { c } from "./copy";
+import { cloud } from "./cloud-copy";
+import { isAzureConnection } from "../server/providers";
 import { agents, RunTable } from "./overview";
 import { agentActivity, type AgentId } from "./agent-activity";
 import {
@@ -44,8 +46,14 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
   const [missionError, setMissionError] = useState("");
   useEffect(() => {
     let current = true;
-    if (!connectionId) {
+    if (
+      !connectionId ||
+      data.connections.some(
+        (item) => item.id === connectionId && !isAzureConnection(item),
+      )
+    ) {
       setMissions([]);
+      setMissionError("");
       return;
     }
     api<Mission[]>(`/missions?connectionId=${encodeURIComponent(connectionId)}`)
@@ -61,8 +69,9 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
     return () => {
       current = false;
     };
-  }, [connectionId, data.runs]);
+  }, [connectionId, data.runs, data.connections]);
   const connection = data.connections.find((item) => item.id === connectionId);
+  const readOnly = !!connection && !isAzureConnection(connection);
   const runs = data.runs.filter((run) => run.connectionId === connectionId);
   const pending = runs.filter((run) => run.status === "awaiting_approval");
   const visibleMissions = missions.filter(
@@ -94,7 +103,9 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
         <button
           key={item.id}
           className={`mission-card mission-card-${item.id}`}
-          disabled={!!connection && !canWrite && item.id !== "audit"}
+          disabled={
+            !!connection && (!canWrite || readOnly) && item.id !== "audit"
+          }
           onClick={() => {
             setCoreOpen(false);
             if (!connection) {
@@ -109,7 +120,9 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
             <item.Icon size={24} />
           </span>
           <strong>{item.title}</strong>
-          <p>{item.body}</p>
+          <p>
+            {readOnly && item.id !== "audit" ? cloud.azureOnlyHint : item.body}
+          </p>
           <ArrowRight size={19} />
         </button>
       ))}
@@ -120,11 +133,17 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
       <PageHeading title={m.title} subtitle={m.subtitle}>
         <button
           className="button primary"
-          onClick={connection ? onRequest : () => navigate("connections")}
-          disabled={!!connection && !canWrite}
+          onClick={
+            connection
+              ? readOnly
+                ? () => setAudit(canWrite ? "run" : "latest")
+                : onRequest
+              : () => navigate("connections")
+          }
+          disabled={!!connection && !canWrite && !readOnly}
         >
           <Plus size={18} />
-          {connection ? c.newRequest : c.connectAzure}
+          {connection ? (readOnly ? m.audit : c.newRequest) : cloud.connect}
         </button>
       </PageHeading>
       <AgentNetwork
@@ -140,90 +159,102 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
         }}
       />
       {missionActions}
-      <section className="mission-history">
-        <div className="home-section-heading">
-          <h2>{m.missions}</h2>
-          <span className="helper">{m.historyHint}</span>
-        </div>
-        {missionError && (
-          <p className="error" role="alert">
-            {missionError}
-          </p>
-        )}
-        {visibleMissions.length ? (
-          <div className="mission-history-list">
-            {visibleMissions.slice(0, 5).map((item) => (
-              <button key={item.id} onClick={() => setMission(item)}>
-                <span className="mission-history-icon">
-                  {item.kind === "webapp" ? (
-                    <Cloud size={20} />
-                  ) : (
-                    <CodeXml size={20} />
-                  )}
-                </span>
-                <span>
-                  <strong>{item.title}</strong>
-                  <small>{date(item.createdAt)}</small>
-                </span>
-                <span
-                  className={`mission-status mission-status-${item.status}`}
-                >
-                  {m.statusLabels[item.status] || c.statuses[item.status]}
-                </span>
-                <ArrowUpRight size={16} />
-              </button>
-            ))}
-          </div>
-        ) : (
-          !missionError && (
-            <Empty title={m.noMissions} body={m.noMissionsBody} />
-          )
-        )}
-      </section>
-      <div className="home-bottom">
-        <section className="home-latest">
-          <div className="home-section-heading">
-            <div>
-              <h2>{c.homeRecent}</h2>
-              <p>{c.homeRecentBody}</p>
+      {!readOnly && (
+        <>
+          <section className="mission-history">
+            <div className="home-section-heading">
+              <h2>{m.missions}</h2>
+              <span className="helper">{m.historyHint}</span>
             </div>
-            <button className="text-button" onClick={() => navigate("runs")}>
-              {c.allRuns}
-              <ArrowRight size={16} />
-            </button>
-          </div>
-          {runs.length ? (
-            <RunTable runs={runs.slice(0, 4)} compact />
-          ) : (
-            <Empty title={c.noRuns} body={c.noRunsBody} />
-          )}
-        </section>
-        <section
-          className={`home-approval ${pending.length ? "has-pending" : ""}`}
-        >
-          <span className="approval-emblem">
-            {pending.length ? <Clock3 size={23} /> : <ShieldCheck size={23} />}
-          </span>
-          <span className="crew-eyebrow">{c.policy}</span>
-          <h2>{pending.length ? c.homeAttention : c.homeClear}</h2>
-          <p>{pending.length ? c.homeAttentionBody : c.homeClearBody}</p>
-          {pending.length > 0 && (
-            <button
-              className="button secondary"
-              onClick={() => openRun(pending[0].id)}
+            {missionError && (
+              <p className="error" role="alert">
+                {missionError}
+              </p>
+            )}
+            {visibleMissions.length ? (
+              <div className="mission-history-list">
+                {visibleMissions.slice(0, 5).map((item) => (
+                  <button key={item.id} onClick={() => setMission(item)}>
+                    <span className="mission-history-icon">
+                      {item.kind === "webapp" ? (
+                        <Cloud size={20} />
+                      ) : (
+                        <CodeXml size={20} />
+                      )}
+                    </span>
+                    <span>
+                      <strong>{item.title}</strong>
+                      <small>{date(item.createdAt)}</small>
+                    </span>
+                    <span
+                      className={`mission-status mission-status-${item.status}`}
+                    >
+                      {m.statusLabels[item.status] || c.statuses[item.status]}
+                    </span>
+                    <ArrowUpRight size={16} />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              !missionError && (
+                <Empty title={m.noMissions} body={m.noMissionsBody} />
+              )
+            )}
+          </section>
+          <div className="home-bottom">
+            <section className="home-latest">
+              <div className="home-section-heading">
+                <div>
+                  <h2>{c.homeRecent}</h2>
+                  <p>{c.homeRecentBody}</p>
+                </div>
+                <button
+                  className="text-button"
+                  onClick={() => navigate("runs")}
+                >
+                  {c.allRuns}
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+              {runs.length ? (
+                <RunTable runs={runs.slice(0, 4)} compact />
+              ) : (
+                <Empty title={c.noRuns} body={c.noRunsBody} />
+              )}
+            </section>
+            <section
+              className={`home-approval ${pending.length ? "has-pending" : ""}`}
             >
-              {c.needsApproval}
-              <span className="approval-total">{pending.length}</span>
-              <ArrowRight size={16} />
-            </button>
-          )}
-        </section>
-      </div>
+              <span className="approval-emblem">
+                {pending.length ? (
+                  <Clock3 size={23} />
+                ) : (
+                  <ShieldCheck size={23} />
+                )}
+              </span>
+              <span className="crew-eyebrow">{c.policy}</span>
+              <h2>{pending.length ? c.homeAttention : c.homeClear}</h2>
+              <p>{pending.length ? c.homeAttentionBody : c.homeClearBody}</p>
+              {pending.length > 0 && (
+                <button
+                  className="button secondary"
+                  onClick={() => openRun(pending[0].id)}
+                >
+                  {c.needsApproval}
+                  <span className="approval-total">{pending.length}</span>
+                  <ArrowRight size={16} />
+                </button>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+      {readOnly && <p className="helper">{cloud.readOnlyHint}</p>}
       {coreOpen && (
         <Modal title={m.core} onClose={() => setCoreOpen(false)} wide>
           <div className="modal-body core-control">
             <span className="crew-eyebrow">{m.orchestrator}</span>
-            <p>{m.coreBody}</p>
+            <p>{readOnly ? cloud.readOnlyHint : m.coreBody}</p>
             {missionActions}
             {pending.length > 0 && (
               <button
@@ -237,21 +268,25 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
                 <ArrowRight size={16} />
               </button>
             )}
-            <h3>{m.missions}</h3>
-            {missionError ? (
-              <p role="alert" className="error">
-                {missionError}
-              </p>
-            ) : visibleMissions.length ? (
-              <MissionActivityList
-                missions={visibleMissions.slice(0, 5)}
-                onSelect={(item) => {
-                  setCoreOpen(false);
-                  setMission(item);
-                }}
-              />
-            ) : (
-              <Empty title={m.noMissions} body={m.noMissionsBody} />
+            {!readOnly && (
+              <>
+                <h3>{m.missions}</h3>
+                {missionError ? (
+                  <p role="alert" className="error">
+                    {missionError}
+                  </p>
+                ) : visibleMissions.length ? (
+                  <MissionActivityList
+                    missions={visibleMissions.slice(0, 5)}
+                    onSelect={(item) => {
+                      setCoreOpen(false);
+                      setMission(item);
+                    }}
+                  />
+                ) : (
+                  <Empty title={m.noMissions} body={m.noMissionsBody} />
+                )}
+              </>
             )}
           </div>
         </Modal>
@@ -263,10 +298,12 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
           wide
         >
           <div className="modal-body">
-            <p className="activity-note">{m.specialistHistory}</p>
+            <p className="activity-note">
+              {readOnly ? cloud.readOnlyHint : m.specialistHistory}
+            </p>
             <button
               className="button primary"
-              disabled={!!connection && !canWrite}
+              disabled={!!connection && (!canWrite || readOnly)}
               onClick={() => {
                 setSpecialist(null);
                 if (!connection) navigate("connections");
@@ -277,7 +314,7 @@ export function HomePage({ onRequest }: { onRequest: () => void }) {
               }}
             >
               {!connection
-                ? c.connectAzure
+                ? cloud.connect
                 : specialist === "architect"
                   ? m.webapp
                   : m.terraform}
@@ -380,6 +417,7 @@ function AgentActivity({
   const agent = agents.find((item) => item.id === id)!;
   const activity = agentActivity(data, connectionId, id);
   const connection = data.connections.find((item) => item.id === connectionId);
+  const readOnly = !!connection && !isAzureConnection(connection);
   const tabs = [
     { id: "runs", label: c.activityRuns, count: activity.runs.length },
     ...(id === "watch"
@@ -398,19 +436,23 @@ function AgentActivity({
       <div className="agent-activity-intro">
         <AgentPortrait id={id} />
         <div>
-          <span className={`crew-status crew-status-${activity.status}`}>
+          <span
+            className={`crew-status crew-status-${readOnly ? "idle" : activity.status}`}
+          >
             <i />
-            {c.agentStates[activity.status]}
+            {readOnly ? cloud.azureOnly : c.agentStates[activity.status]}
           </span>
           <h3>{c.agentRoles[id]}</h3>
-          <p>{agent.detail}</p>
+          <p>{readOnly ? cloud.readOnlyHint : agent.detail}</p>
           <small>{connection?.name || c.noConnection}</small>
         </div>
       </div>
       <div className="activity-actions">
         <button
           className="button primary"
-          disabled={id === "provisioner" && !!connection && !canWrite}
+          disabled={
+            id === "provisioner" && !!connection && (!canWrite || readOnly)
+          }
           onClick={() => {
             onClose();
             if (!connection) navigate("connections");
@@ -419,7 +461,7 @@ function AgentActivity({
           }}
         >
           {!connection
-            ? c.connectAzure
+            ? cloud.connect
             : id === "provisioner"
               ? c.openComposer
               : id === "terraform"
