@@ -1,5 +1,12 @@
+import { assertAzureCapability } from "./capabilities.js";
 import { z } from "zod";
-import type { Connection, Run, TerraformConfig, User } from "./contracts.js";
+import type {
+  AzureConnection,
+  Connection,
+  Run,
+  TerraformConfig,
+  User,
+} from "./contracts.js";
 import type { Mission, WebAppRequest } from "./mission-contracts.js";
 import { Store, id, now } from "./store.js";
 import { Service } from "./service.js";
@@ -163,6 +170,7 @@ export class Missions {
       "connections",
       connectionId,
     );
+    assertAzureCapability(connection);
     const config = structuredClone(this.baseline(connectionId));
     const proposed = webAppConfig(request, connection.resourceGroup);
     for (const [type, instances] of Object.entries(proposed.resource)) {
@@ -198,6 +206,7 @@ export class Missions {
       "connections",
       value.connectionId,
     );
+    assertAzureCapability(connection);
     return this.save(
       connection,
       "terraform-review",
@@ -208,7 +217,7 @@ export class Missions {
     );
   }
   private save(
-    connection: Connection,
+    connection: AzureConnection,
     kind: Mission["kind"],
     title: string,
     input: unknown,
@@ -300,6 +309,9 @@ export class Missions {
   }
   plan(missionId: string, actor: User) {
     const mission = this.get(missionId);
+    assertAzureCapability(
+      this.store.require<Connection>("connections", mission.connectionId),
+    );
     if (mission.runId) return this.store.require<Run>("runs", mission.runId);
     if (mission.status === "blocked" || !mission.config)
       throw new AppError(409, "Resolve the review blockers before planning.");

@@ -3,10 +3,13 @@ import { RefreshCw, Search } from "lucide-react";
 import type { CloudResource } from "../server/contracts";
 import { api } from "./api";
 import { c } from "./copy";
-import { Empty, Modal, PageHeading, Panel, Spinner } from "./ui";
+import { cloud } from "./cloud-copy";
+import { date, Empty, Modal, PageHeading, Panel, Spinner } from "./ui";
 import { ConnectionSelect, useWorkspace } from "./workspace";
 export function ResourcesPage() {
-  const { connectionId, setConnectionId, busy, act, canWrite } = useWorkspace();
+  const { data, connectionId, setConnectionId, busy, act, canWrite, refresh } =
+    useWorkspace();
+  const connection = data.connections.find((item) => item.id === connectionId);
   const [resources, setResources] = useState<CloudResource[]>([]);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CloudResource | null>(null);
@@ -14,6 +17,8 @@ export function ResourcesPage() {
   const [error, setError] = useState("");
   useEffect(() => {
     let current = true;
+    setResources([]);
+    setSelected(null);
     if (!connectionId) {
       setResources([]);
       return;
@@ -46,6 +51,7 @@ export function ResourcesPage() {
       c.inventorySynced,
     );
     if (result) setResources(result.resources);
+    else await refresh().catch(() => undefined);
   }
   const shown = resources.filter((r) =>
     `${r.name} ${r.type} ${r.location} ${r.resourceGroup}`
@@ -87,6 +93,17 @@ export function ResourcesPage() {
           {error}
         </p>
       )}
+      {connection && (
+        <p className="helper">
+          {cloud.lastObserved}:{" "}
+          {connection.lastSync ? date(connection.lastSync) : c.notSynced}
+        </p>
+      )}
+      {connection?.error && (
+        <p role="status" className="error">
+          {connection.error} {cloud.retainedInventory}
+        </p>
+      )}
       <Panel>
         {loading ? (
           <div className="loading">
@@ -101,7 +118,7 @@ export function ResourcesPage() {
                   <th>{c.name}</th>
                   <th>{c.type}</th>
                   <th>{c.region}</th>
-                  <th>{c.resourceGroup}</th>
+                  <th>{cloud.scope}</th>
                 </tr>
               </thead>
               <tbody>
@@ -136,7 +153,7 @@ export function ResourcesPage() {
               [c.resourceId, selected.id],
               [c.type, selected.type],
               [c.region, selected.location],
-              [c.resourceGroup, selected.resourceGroup],
+              [cloud.scope, selected.resourceGroup],
             ].map(([key, value]) => (
               <div key={key}>
                 <dt>{key}</dt>

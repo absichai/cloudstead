@@ -67,3 +67,12 @@ Visual inspection covered current overview/missions desktop and mobile screensho
 The owner rejected the navy electronic styling and requested a simpler illustrated team. Home now reuses the original robot portraits for all six agents and the central orchestrator, with an ivory background, muted sage/terracotta/lavender accents and thin curved connections. Chip icons, circuit joints, grid texture, dark panel and extra role labels are removed. The original “Your cloud has a crew” headline returns. Shared portraits remain decorative; names, statuses and existing activity/mission controls remain accessible text and buttons.
 
 Desktop/mobile browser acceptance, keyboard focus and center-position checks cover the same six agent targets and Core. The original activity portraits and Home use one shared component. No backend, permission, dependency or execution behavior changed. Current overview/missions captures supersede the earlier electronic design; the earlier network-320 capture is replaced with the light illustrated version.
+
+
+## 2026-10-04: scoped AWS and Google Cloud discovery
+
+Preserved the light illustrated Home and central Core. Connections now offers Azure, AWS and Google Cloud; each foreign connection and sample is labeled read-only, with provider-specific scope and setup guide. Foreign Home views keep Scout's audit action and show Azure-only capabilities without empty mission/run history. All seven illustrated nodes remain clickable.
+
+Four Playwright journeys pass: original Azure request/approval/monitoring and guided missions, both foreign provider samples through inventory/audit/export, blocked real credentials in demo, and persistent partial-inventory warnings. Desktop 1505px and mobile 320px evidence is in `aws-home-*` and `gcp-home-*`; no horizontal overflow, all agent targets reachable. Provider transport tests are fixture-based and do not represent live customer-account acceptance.
+
+The rebuilt Docker demo preserves its existing Azure connection and volume. Playwright CLI created AWS and Google Cloud demo connections through the UI, verified automatic assessments, downloaded both setup guides (HTTP 200), counted all seven illustrated agents, checked 320px overflow, and returned to the existing Azure Home. Browser console: zero warnings or errors. Desktop GCP evidence was visually inspected after the read-only history cleanup.

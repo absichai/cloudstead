@@ -86,3 +86,11 @@ An owner can rotate a connection secret for the same service principal after its
 Encryption-key rotation is not available in v1. Do not replace `ENCRYPTION_KEY` on a populated volume; arrange a tested offline migration before rotation is required. Plan credential expiry and use customer-owned identities with an appropriate lifetime for the supervised pilot.
 
 The audit log is append-only through application APIs, not tamper-proof against host administrators. Metrics poll every minute; unavailable metrics are unknown, not healthy. Monitor results are an operational aid, not an availability SLA.
+
+## Multi-cloud read connectors
+
+AWS and Google Cloud are read-only compute connections. Use the provider setup guides downloaded from Connections before supplying dedicated credentials. Expiring AWS session credentials must be replaced by an owner; Google service-account keys follow the customer's rotation process. There is no silent host-identity fallback or automatic IAM modification.
+
+A partial scan preserves only the readable portion with an explicit warning; a completely failed refresh retains the prior snapshot and timestamp. Assess freshness and coverage before making operational decisions. Credential replacement and refresh on a foreign connection are mutually exclusive; a busy response can be retried after the active read completes.
+
+The multi-cloud upgrade is additive to the JSON-record store and leaves Azure records unchanged. Back up the data directory and encryption key before upgrading. Older application versions cannot interpret AWS/GCP connection variants: rollback requires the matching pre-upgrade backup, not simply restarting an older image over upgraded data.

@@ -16,35 +16,42 @@
 
 ## Task 1: Connection contracts and guarded integration (ECC architect)
 Files: server/contracts.ts, shared provider helper, server/store.ts, server/service.ts, server/app.ts, server/missions.ts, narrow Azure type signatures in server/discovery.ts, server/devops.ts and scripts/reconcile.ts; tests/multicloud-api.test.ts.
-- [ ] Establish `AzureConnection`, `AwsConnection`, `GcpConnection`, `ComputeConnection`, `Connection`, `ComputeCredentials`, `ComputeSnapshot`, `ComputeAPI` and helpers before dependent tasks.
-- [ ] Add failure tests for owner-only real connection/rotation, demo rejection and unsupported mutation routes; run and confirm missing behavior.
-- [ ] Implement typed encrypted credentials, snapshot persistence, distinct foreign connect/rotate/sync routing and duplicate/race protection.
-- [ ] Enforce Azure guards at entry and execution paths; include persisted run defense. Keep Azure legacy contracts unchanged.
-- [ ] Persist foreign DiscoveryReport from a fresh compute snapshot; preserve prior evidence on complete failed refresh.
-- [ ] Run integration tests and inspect errors for secrets.
+- [x] Establish `AzureConnection`, `AwsConnection`, `GcpConnection`, `ComputeConnection`, `Connection`, `ComputeCredentials`, `ComputeSnapshot`, `ComputeAPI` and helpers before dependent tasks.
+- [x] Add failure tests for owner-only real connection/rotation, demo rejection and unsupported mutation routes; run and confirm missing behavior.
+- [x] Implement typed encrypted credentials, snapshot persistence, distinct foreign connect/rotate/sync routing and duplicate/race protection.
+- [x] Enforce Azure guards at entry and execution paths; include persisted run defense. Keep Azure legacy contracts unchanged.
+- [x] Persist foreign DiscoveryReport from a fresh compute snapshot; preserve prior evidence on complete failed refresh.
+- [x] Run integration tests and inspect errors for secrets.
 
 ## Task 2: Provider adapters (ECC security specialist with implementation scope)
 Files: server/compute.ts, server/aws.ts, server/gcp.ts, tests/compute.test.ts; package.json and lockfile; docs/AWS-SETUP.md and docs/GCP-SETUP.md.
 Interfaces: `ComputeAPI.scan(connection: ComputeConnection, credentials: ComputeCredentials): Promise<ComputeSnapshot>`; exact shared types coordinated in Task 1. `ComputeCloud` dispatches adapters. A shared deterministic sandbox snapshot and `computeReport(connection,snapshot)` reuse report contracts.
-- [ ] Verify current official SDK/API documentation and install only needed official auth/read clients.
-- [ ] Write adapter tests for identity mismatch, pagination repeat/caps, malformed records, partial read denial, network error sanitization and unknown evidence.
-- [ ] Implement STS identity verification, region-bound EC2 instances/security groups, project-bound GCP aggregated VM/firewall reads, whitelisted evidence findings and neutral resource records.
-- [ ] Bound each scan to 120 seconds, each list to 20 pages and 2,000 resources per service; mark truncation, reject unsafe destination/scope.
-- [ ] Supply minimal IAM setup docs and rotation guidance; deterministic demo matches the declared scope.
-- [ ] Run adapter tests. Explicitly record lack of live-account verification.
+- [x] Verify current official SDK/API documentation and install only needed official auth/read clients.
+- [x] Write adapter tests for identity mismatch, pagination repeat/caps, malformed records, partial read denial, network error sanitization and unknown evidence.
+- [x] Implement STS identity verification, region-bound EC2 instances/security groups, project-bound GCP aggregated VM/firewall reads, whitelisted evidence findings and neutral resource records.
+- [x] Bound each scan to 120 seconds, each list to 20 pages and 2,000 resources per service; mark truncation, reject unsafe destination/scope.
+- [x] Supply minimal IAM setup docs and rotation guidance; deterministic demo matches the declared scope.
+- [x] Run adapter tests. Explicitly record lack of live-account verification.
 
 ## Task 3: Existing UI integration (ECC planner/frontend)
 Files: src/connect-form.tsx or new src/cloud-connect-form.tsx, src/connections.tsx, src/workspace.tsx, src/resources.tsx, src/discovery.tsx, src/home.tsx, src/agent-network.tsx, src/App.tsx, src/overview.tsx, src/monitoring.tsx, src/runs.tsx, src/missions.tsx, src/copy.ts or new cloud copy file; minimal existing CSS.
-- [ ] Add provider choice and short scoped forms, first audit on success and credential replacement without echoing secrets.
-- [ ] Support explicit AWS/GCP sandbox samples, generic provider/scope labels and visible coverage/read-only state.
-- [ ] Disable Azure-only actions on foreign scopes with useful guidance; all agents remain clickable for activity.
-- [ ] Preserve Home illustration and mobile layout, handle no connections/errors/empty inventory and expired credentials.
-- [ ] Typecheck and inspect desktop/mobile; no redesign or new UI dependency.
+- [x] Add provider choice and short scoped forms, first audit on success and credential replacement without echoing secrets.
+- [x] Support explicit AWS/GCP sandbox samples, generic provider/scope labels and visible coverage/read-only state.
+- [x] Disable Azure-only actions on foreign scopes with useful guidance; all agents remain clickable for activity.
+- [x] Preserve Home illustration and mobile layout, handle no connections/errors/empty inventory and expired credentials.
+- [x] Typecheck and inspect desktop/mobile; no redesign or new UI dependency.
 
 ## Task 4: Acceptance, review and release (primary + fresh ECC reviewer)
 Files: tests/browser.spec.ts, README.md, docs/API.md, docs/DISCOVERY.md, docs/RELEASE.md, docs/design/verification.md.
-- [ ] Browser exercise all three simulated providers, automatic audit, scope switching, credentials/demo denial, read-only controls, 320px layout and keyboard focus.
-- [ ] Run `npm run check`, `npm run test:browser`, `npm run format:check`, `npm audit --audit-level=high`, Docker build/health and diff checks.
-- [ ] Fresh ECC reviewer examines whole branch against spec and trust boundaries; address material findings and rerun affected checks.
-- [ ] Update customer capability matrix and exact acceptance limits; rebuild existing local demo preserving volume.
+- [x] Browser exercise all three simulated providers, automatic audit, scope switching, credentials/demo denial, read-only controls, 320px layout and keyboard focus.
+- [x] Run `npm run check`, `npm run test:browser`, `npm run format:check`, `npm audit --audit-level=high`, Docker build/health and diff checks.
+- [x] Fresh ECC reviewer examines whole branch against spec and trust boundaries; address material findings and rerun affected checks.
+- [x] Update customer capability matrix and exact acceptance limits; rebuild existing local demo preserving volume.
 - [ ] Commit, push, open/attach PR to dev, wait for exact-head CI, merge and verify clean dev ancestry. No production promotion.
+
+
+## Technical review record
+
+ECC architect and planner inspected the existing product; the selected scope is narrow compute reads, with Azure-only actions. ECC provider/security implementation and an independent ECC code/security reviewer verified the result. Review corrections: partial inventory must remain visible in Resources; a failed refresh must not show a green sync marker; GCP zone validation must support multi-digit regions; malformed HTTP-success envelopes must not become empty complete inventories. All corrections have regression evidence. Live provider acceptance is deliberately not inferred from local mocks.
+
+Local verification: 61 tests without skips, four browser scenarios, lint/typecheck/build/format, bootstrap self-check and dependency audit pass. PR/CI closeout is recorded on the attached pull request.

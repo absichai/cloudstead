@@ -2,7 +2,7 @@ export const m = {
   title: "Your cloud has a crew.",
   subtitle: "Meet your agents. Give them a mission.",
   audit: "Audit my cloud",
-  auditBody: "Find configuration risks and gaps in your connected Azure scope.",
+  auditBody: "Find configuration risks and gaps in your connected cloud scope.",
   webapp: "Create a web app",
   webappBody:
     "Turn a few decisions into a reviewed Azure architecture and Terraform plan.",

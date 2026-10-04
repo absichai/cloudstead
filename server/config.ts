@@ -51,7 +51,7 @@ export function settings(env: NodeJS.ProcessEnv = process.env) {
     adminPassword: env.ADMIN_PASSWORD || randomBytes(24).toString("hex"),
     workspaceName:
       env.WORKSPACE_NAME ||
-      (demo ? "Northstar / Sandbox" : "My Azure workspace"),
+      (demo ? "Northstar / Sandbox" : "My cloud workspace"),
     modelUrl,
     modelKey: env.MODEL_API_KEY || "",
     model: env.MODEL_NAME || "",

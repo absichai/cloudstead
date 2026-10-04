@@ -5,6 +5,7 @@ import type { AccessDiscovery } from "../server/discovery";
 import { api } from "./api";
 import { c } from "./copy";
 import { m } from "./mission-copy";
+import { cloud } from "./cloud-copy";
 import { Field, Modal, Spinner } from "./ui";
 import { useWorkspace } from "./workspace";
 
@@ -27,6 +28,7 @@ export function ConnectionForm({
 }) {
   const { act, busy, demoAvailable } = useWorkspace();
   const [values, setValues] = useState(emptyValues);
+  const [provider, setProvider] = useState<"azure" | "aws" | "gcp">("azure");
   const [discovery, setDiscovery] = useState<AccessDiscovery | null>(null);
   const [manual, setManual] = useState(false);
   const [pasted, setPasted] = useState("");
@@ -85,7 +87,7 @@ export function ConnectionForm({
       () =>
         api<Connection>(
           mode === "sandbox" ? "/connections/sandbox" : "/connections",
-          mode === "sandbox" ? { name: values.name } : values,
+          mode === "sandbox" ? { name: values.name, provider } : values,
         ),
       c.connectionAdded,
     );
@@ -103,7 +105,7 @@ export function ConnectionForm({
     >
       <form className="modal-body" onSubmit={submit}>
         <div className="info-bar">
-          {mode === "sandbox" ? c.sandboxHint : m.connectIntro}
+          {mode === "sandbox" ? cloud.sampleHint : m.connectIntro}
         </div>
         {demoAvailable && mode === "azure" && (
           <p className="error">{c.demoAzureBlocked}</p>
@@ -114,13 +116,31 @@ export function ConnectionForm({
           </p>
         )}
         {mode === "sandbox" ? (
-          <Field
-            label={c.connectionName}
-            value={values.name}
-            onChange={(e) => setValues({ ...values, name: e.target.value })}
-            required
-            maxLength={80}
-          />
+          <>
+            <label className="field">
+              <span>{cloud.provider}</span>
+              <select
+                aria-label={cloud.provider}
+                value={provider}
+                onChange={(e) =>
+                  setProvider(e.target.value as "azure" | "aws" | "gcp")
+                }
+              >
+                {Object.entries(cloud.providers).map(([value, label]) => (
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Field
+              label={c.connectionName}
+              value={values.name}
+              onChange={(e) => setValues({ ...values, name: e.target.value })}
+              required
+              maxLength={80}
+            />
+          </>
         ) : (
           <>
             {!discovery && (

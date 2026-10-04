@@ -7,7 +7,11 @@ import { createApp } from "../server/app.js";
 import { settings } from "../server/config.js";
 import { blueprint } from "../server/policy.js";
 import { assertResourceScope, type AzureAPI } from "../server/azure.js";
-import type { Connection, Monitor, Run } from "../server/contracts.js";
+import type {
+  AzureConnection as Connection,
+  Monitor,
+  Run,
+} from "../server/contracts.js";
 import { seal, unseal } from "../server/security.js";
 const origin = "http://127.0.0.1:4310";
 async function fixture(demo = true, azure?: AzureAPI) {

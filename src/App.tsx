@@ -20,6 +20,8 @@ import {
 import { createPortal } from "react-dom";
 import { api, type Overview, type Session } from "./api";
 import { c } from "./copy";
+import { connectionLabel } from "./cloud-copy";
+import { isSimulated, scopeLabel } from "../server/providers";
 import { Brand, Field, Modal, Spinner, date } from "./ui";
 import { WorkspaceContext, type Page } from "./workspace";
 import { AgentsPage, Composer } from "./overview";
@@ -295,7 +297,7 @@ function Workspace({
       </div>
     );
   const selected = data.connections.find((c) => c.id === connectionId);
-  const sandbox = selected?.mode === "sandbox";
+  const sandbox = selected ? isSimulated(selected) : false;
   const owner = data.user.role === "owner";
   const canWrite = data.user.role !== "viewer";
   const value = {
@@ -348,8 +350,7 @@ function Workspace({
               )}
               {data.connections.map((connection) => (
                 <option value={connection.id} key={connection.id}>
-                  {connection.name} /{" "}
-                  {connection.mode === "sandbox" ? c.sandbox : c.azure}
+                  {connection.name} / {connectionLabel(connection)}
                 </option>
               ))}
             </select>
@@ -383,16 +384,14 @@ function Workspace({
               {sandbox ? <FlaskConical size={22} /> : <Cloud size={22} />}
               <div>
                 <strong>
-                  {sandbox
-                    ? c.sandboxMode
-                    : selected
-                      ? c.azureMode
-                      : c.noConnection}
+                  {selected ? connectionLabel(selected) : c.noConnection}
                 </strong>
                 <p>
                   {sandbox
                     ? c.sandboxBody
-                    : selected?.resourceGroup || c.noConnectionsBody}
+                    : selected
+                      ? scopeLabel(selected)
+                      : c.noConnectionsBody}
                 </p>
               </div>
             </div>
@@ -463,13 +462,16 @@ function Workspace({
             )}
             <footer className="workspace-footer">
               <span>
-                <i className={selected?.lastSync ? "synced" : ""} />
+                <i
+                  className={
+                    selected?.lastSync && !selected.error ? "synced" : ""
+                  }
+                />
                 {c.lastSync}:{" "}
                 {selected?.lastSync ? date(selected.lastSync) : c.notSynced}
               </span>
               <span>
-                {c.brand} ·{" "}
-                {sandbox ? c.sandboxMode : selected ? c.azureMode : c.workspace}
+                {c.brand} · {selected ? connectionLabel(selected) : c.workspace}
               </span>
             </footer>
           </main>

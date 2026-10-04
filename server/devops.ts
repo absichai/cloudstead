@@ -1,10 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { Connection } from "./contracts.js";
+import type { AzureConnection } from "./contracts.js";
 import type { Mission } from "./mission-contracts.js";
 import { AppError } from "./security.js";
 
-export async function devopsPackage(mission: Mission, connection: Connection) {
+export async function devopsPackage(
+  mission: Mission,
+  connection: AzureConnection,
+) {
   if (!mission.config)
     throw new AppError(
       409,

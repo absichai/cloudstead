@@ -8,19 +8,34 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { Connection } from "../server/contracts";
+import {
+  isAzureConnection,
+  isSimulated,
+  scopeLabel,
+} from "../server/providers";
 import { api } from "./api";
 import { c } from "./copy";
+import { cloud, connectionLabel } from "./cloud-copy";
 import { date, Empty, Field, Modal, PageHeading, Panel, Spinner } from "./ui";
 import { useWorkspace } from "./workspace";
 import { ConnectionForm } from "./connect-form";
+import { CloudConnectionForm } from "./cloud-connect-form";
 import { CloudAudit } from "./discovery";
 import { m } from "./mission-copy";
 export function ConnectionsPage() {
   const { data, owner, busy, act, setConnectionId } = useWorkspace();
-  const [mode, setMode] = useState<"azure" | "sandbox" | null>(null);
+  const [mode, setMode] = useState<
+    "choose" | "azure" | "aws" | "gcp" | "sandbox" | null
+  >(() => (owner && data.connections.length === 0 ? "choose" : null));
   const [auditId, setAuditId] = useState<string | null>(null);
   const [auditAuto, setAuditAuto] = useState(false);
   const [rotate, setRotate] = useState<Connection | null>(null);
+  function created(connection: Connection) {
+    setConnectionId(connection.id);
+    setMode(null);
+    setAuditAuto(true);
+    setAuditId(connection.id);
+  }
   return (
     <>
       <PageHeading title={c.connections} subtitle={c.connectionsSubtitle}>
@@ -33,9 +48,12 @@ export function ConnectionsPage() {
               <FlaskConical size={17} />
               {c.newSandbox}
             </button>
-            <button className="button primary" onClick={() => setMode("azure")}>
+            <button
+              className="button primary"
+              onClick={() => setMode("choose")}
+            >
               <Plus size={18} />
-              {c.connectAzure}
+              {cloud.connect}
             </button>
           </div>
         )}
@@ -46,7 +64,7 @@ export function ConnectionsPage() {
             <Panel key={connection.id}>
               <div className="connection-card">
                 <div className="connection-heading">
-                  {connection.mode === "sandbox" ? (
+                  {isSimulated(connection) ? (
                     <FlaskConical size={28} />
                   ) : (
                     <Cloud size={28} />
@@ -54,23 +72,26 @@ export function ConnectionsPage() {
                   <div>
                     <h2>{connection.name}</h2>
                     <p>
-                      {connection.mode === "sandbox" ? c.sandbox : c.azure} ·{" "}
-                      {c.verifiedScope}
+                      {connectionLabel(connection)} · {c.verifiedScope}
                     </p>
                   </div>
-                  <span className={`mode-label ${connection.mode}`}>
-                    {connection.mode === "sandbox" ? c.sandbox : c.azure}
+                  <span
+                    className={`mode-label ${isSimulated(connection) ? "sandbox" : "azure"}`}
+                  >
+                    {connectionLabel(connection)}
                   </span>
                 </div>
                 <dl className="detail-grid">
                   <div>
-                    <dt>{c.resourceGroup}</dt>
-                    <dd>{connection.resourceGroup}</dd>
+                    <dt>{cloud.scope}</dt>
+                    <dd>{scopeLabel(connection)}</dd>
                   </div>
-                  <div>
-                    <dt>{c.subscriptionId}</dt>
-                    <dd className="mono">{connection.subscriptionId}</dd>
-                  </div>
+                  {isAzureConnection(connection) && (
+                    <div>
+                      <dt>{c.subscriptionId}</dt>
+                      <dd className="mono">{connection.subscriptionId}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>{c.lastSync}</dt>
                     <dd>
@@ -87,8 +108,11 @@ export function ConnectionsPage() {
                 {connection.error && (
                   <p className="error">{connection.error}</p>
                 )}
-                {connection.mode === "sandbox" && (
-                  <p className="helper">{c.sandboxHint}</p>
+                {isSimulated(connection) && (
+                  <p className="helper">{cloud.sampleHint}</p>
+                )}
+                {!isAzureConnection(connection) && (
+                  <p className="helper">{cloud.readOnlyHint}</p>
                 )}
                 <div className="button-row">
                   <button
@@ -101,7 +125,7 @@ export function ConnectionsPage() {
                     <ShieldCheck size={15} />
                     {m.latestAudit}
                   </button>
-                  {owner && connection.mode === "azure" && (
+                  {owner && !isSimulated(connection) && (
                     <button
                       className="button secondary small"
                       disabled={busy}
@@ -139,17 +163,20 @@ export function ConnectionsPage() {
       <div className="setup-note">
         <ShieldCheck size={24} />
         <div>
-          <h3>{c.setupGuide}</h3>
-          <p>{c.azureHint}</p>
+          <h3>{cloud.setup}</h3>
+          <p>{cloud.setupHint}</p>
           <p className="helper">{c.secretsHint}</p>
           <div className="button-row">
-            <a
-              className="button secondary small"
-              href="/api/setup/azure"
-              download
-            >
-              {c.downloadSetup}
-            </a>
+            {(["azure", "aws", "gcp"] as const).map((provider) => (
+              <a
+                key={provider}
+                className="button secondary small"
+                href={`/api/setup/${provider}`}
+                download
+              >
+                {cloud.providers[provider]}
+              </a>
+            ))}
             <a
               className="button secondary small"
               href="/api/setup/azure-role"
@@ -167,19 +194,60 @@ export function ConnectionsPage() {
           onClose={() => setAuditId(null)}
         />
       )}
-      {rotate && (
-        <RotateCredential connection={rotate} onClose={() => setRotate(null)} />
-      )}{" "}
-      {mode && (
+      {rotate &&
+        (isAzureConnection(rotate) ? (
+          <RotateCredential
+            connection={rotate}
+            onClose={() => setRotate(null)}
+          />
+        ) : (
+          <CloudConnectionForm
+            provider={rotate.mode}
+            connection={rotate}
+            onClose={() => setRotate(null)}
+            onCreated={() => setRotate(null)}
+          />
+        ))}
+      {mode === "choose" && (
+        <Modal title={cloud.chooseProvider} onClose={() => setMode(null)}>
+          <div className="modal-body provider-choices">
+            {(["azure", "aws", "gcp"] as const).map((provider) => (
+              <button
+                className="button secondary provider-choice"
+                key={provider}
+                onClick={() => setMode(provider)}
+              >
+                <Cloud size={22} />
+                <span>
+                  <strong>{cloud.providers[provider]}</strong>
+                  <small>
+                    {provider === "azure"
+                      ? cloud.azureScope
+                      : provider === "aws"
+                        ? cloud.awsScope
+                        : cloud.gcpScope}
+                  </small>
+                </span>
+                {provider !== "azure" && (
+                  <span className="mode-label">{cloud.readOnly}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {(mode === "azure" || mode === "sandbox") && (
         <ConnectionForm
           mode={mode}
           onClose={() => setMode(null)}
-          onCreated={(connection) => {
-            setConnectionId(connection.id);
-            setMode(null);
-            setAuditAuto(true);
-            setAuditId(connection.id);
-          }}
+          onCreated={created}
+        />
+      )}
+      {(mode === "aws" || mode === "gcp") && (
+        <CloudConnectionForm
+          provider={mode}
+          onClose={() => setMode(null)}
+          onCreated={created}
         />
       )}
     </>

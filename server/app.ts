@@ -11,6 +11,8 @@ import { Azure, type AzureAPI } from "./azure.js";
 import type { Settings } from "./config.js";
 import type {
   CloudResource,
+  ComputeAPI,
+  ComputeSnapshot,
   Connection,
   Incident,
   Monitor,
@@ -25,6 +27,9 @@ import { fullConfig } from "./policy.js";
 import { Missions } from "./missions.js";
 import { devopsPackage } from "./devops.js";
 import { auditConnection, type DiscoveryReport } from "./discovery.js";
+import { ComputeCloud, computeReport } from "./compute.js";
+import { isAzureConnection } from "./providers.js";
+import { assertAzureCapability } from "./capabilities.js";
 const loginSchema = z
   .object({
     email: z
@@ -43,7 +48,12 @@ declare module "fastify" {
 }
 export async function createApp(
   settings: Settings,
-  options: { azure?: AzureAPI; background?: boolean; logger?: boolean } = {},
+  options: {
+    azure?: AzureAPI;
+    compute?: ComputeAPI;
+    background?: boolean;
+    logger?: boolean;
+  } = {},
 ) {
   process.umask(0o077);
   const app = Fastify({
@@ -55,6 +65,11 @@ export async function createApp(
             "res.headers.set-cookie",
             "password",
             "clientSecret",
+            "accessKeyId",
+            "secretAccessKey",
+            "sessionToken",
+            "privateKey",
+            "clientEmail",
           ],
         }
       : false,
@@ -77,7 +92,12 @@ export async function createApp(
     store.audit("system", "installation.bootstrapped", user.id);
   }
   const azure = options.azure || new Azure();
-  const service = new Service(store, settings, azure);
+  const service = new Service(
+    store,
+    settings,
+    azure,
+    options.compute || new ComputeCloud(),
+  );
   const missions = new Missions(store, service);
   const auditing = new Set<string>();
   let discovering = false;
@@ -273,6 +293,23 @@ export async function createApp(
       )
       .send(await readFile(resolve("scripts/azure-role.json"), "utf8"));
   });
+  for (const provider of ["aws", "gcp"] as const) {
+    app.get(`/api/setup/${provider}`, async (req, reply) => {
+      permit(req);
+      return reply
+        .type("text/markdown")
+        .header(
+          "Content-Disposition",
+          `attachment; filename="cloudstead-${provider}-setup.md"`,
+        )
+        .send(
+          await readFile(
+            resolve(`docs/${provider.toUpperCase()}-SETUP.md`),
+            "utf8",
+          ),
+        );
+    });
+  }
   app.post(
     "/api/discovery/azure",
     { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
@@ -338,15 +375,22 @@ export async function createApp(
           "connections",
           connectionId,
         );
-        const report = await auditConnection(
-          azure,
-          connection.mode === "azure" ? store.credentials(connectionId) : null,
-          connection,
-          inventory,
-          store
-            .all<Monitor>("monitors")
-            .filter((m) => m.connectionId === connectionId),
-        );
+        const report = isAzureConnection(connection)
+          ? await auditConnection(
+              azure,
+              connection.mode === "azure"
+                ? store.credentials(connectionId)
+                : null,
+              connection,
+              inventory,
+              store
+                .all<Monitor>("monitors")
+                .filter((m) => m.connectionId === connectionId),
+            )
+          : computeReport(
+              connection,
+              store.require<ComputeSnapshot>("cloudSnapshots", connectionId),
+            );
         store.transaction(() => {
           store.put("discoveries", report.id, report);
           store.audit(
@@ -388,6 +432,9 @@ export async function createApp(
   app.get("/api/missions/:id/config", async (req, reply) => {
     permit(req);
     const mission = missions.get(param(req));
+    assertAzureCapability(
+      store.require<Connection>("connections", mission.connectionId),
+    );
     if (!mission.config)
       throw new AppError(
         409,
@@ -407,6 +454,7 @@ export async function createApp(
       "connections",
       mission.connectionId,
     );
+    assertAzureCapability(connection);
     return reply
       .header(
         "Content-Disposition",
@@ -422,6 +470,18 @@ export async function createApp(
   app.post("/api/connections", async (req) =>
     service.connect(req.body, permit(req, ["owner"])),
   );
+  for (const provider of ["aws", "gcp"] as const) {
+    app.post(`/api/connections/${provider}`, async (req) =>
+      service.connectCloud(provider, req.body, permit(req, ["owner"])),
+    );
+  }
+  app.post("/api/connections/:id/cloud-credentials", async (req) =>
+    service.rotateCloudCredentials(
+      param(req),
+      req.body,
+      permit(req, ["owner"]),
+    ),
+  );
   app.post("/api/connections/:id/credentials", async (req) => {
     const user = permit(req, ["owner"]);
     const { clientSecret } = z
@@ -432,11 +492,16 @@ export async function createApp(
   });
   app.post("/api/connections/sandbox", async (req) => {
     const user = permit(req, ["owner"]);
-    const { name } = z
-      .object({ name: z.string().trim().min(2).max(80).optional() })
+    const { name, provider } = z
+      .object({
+        name: z.string().trim().min(2).max(80).optional(),
+        provider: z.enum(["azure", "aws", "gcp"]).default("azure"),
+      })
       .strict()
       .parse(req.body);
-    return service.sandbox(user, name);
+    return provider === "azure"
+      ? service.sandbox(user, name)
+      : service.cloudSandbox(user, provider, name);
   });
   app.post("/api/connections/:id/sync", async (req) => ({
     resources: await service.sync(
@@ -492,6 +557,7 @@ export async function createApp(
     if (!run.config)
       throw new AppError(400, "A restart has no Terraform configuration.");
     const c = store.require<Connection>("connections", run.connectionId);
+    assertAzureCapability(c);
     return reply
       .header(
         "Content-Disposition",

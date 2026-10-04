@@ -9,6 +9,12 @@ import {
 import type { Run, TerraformConfig } from "../server/contracts";
 import { api, download } from "./api";
 import { c } from "./copy";
+import { cloud, connectionLabel } from "./cloud-copy";
+import {
+  isAzureConnection,
+  isSimulated,
+  scopeLabel,
+} from "../server/providers";
 import {
   date,
   Empty,
@@ -22,7 +28,9 @@ import {
 import { ConnectionSelect, useWorkspace } from "./workspace";
 import { RunTable } from "./overview";
 export function RunsPage() {
-  const { data, canWrite } = useWorkspace();
+  const { data, canWrite, connectionId } = useWorkspace();
+  const selected = data.connections.find((item) => item.id === connectionId);
+  const readOnly = !!selected && !isAzureConnection(selected);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [create, setCreate] = useState(false);
@@ -35,12 +43,17 @@ export function RunsPage() {
     <>
       <PageHeading title={c.runs} subtitle={c.runsSubtitle}>
         {canWrite && (
-          <button className="button primary" onClick={() => setCreate(true)}>
+          <button
+            className="button primary"
+            disabled={readOnly}
+            onClick={() => setCreate(true)}
+          >
             <Plus size={18} />
             {c.importConfig}
           </button>
         )}
       </PageHeading>
+      {readOnly && <p className="info-bar">{cloud.readOnlyHint}</p>}
       <div className="toolbar">
         <label className="search">
           <Search size={17} />
@@ -86,12 +99,14 @@ export function RunsPage() {
   );
 }
 function RunForm({ onClose }: { onClose: () => void }) {
-  const { connectionId, setConnectionId, busy, act, openRun, notify } =
+  const { data, connectionId, setConnectionId, busy, act, openRun, notify } =
     useWorkspace();
   const [title, setTitle] = useState("");
   const [config, setConfig] = useState("");
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const target = data.connections.find((item) => item.id === connectionId);
+    if (!target || !isAzureConnection(target)) return;
     let parsed: TerraformConfig;
     try {
       parsed = JSON.parse(config);
@@ -121,7 +136,11 @@ function RunForm({ onClose }: { onClose: () => void }) {
           />
           <label className="field">
             <span>{c.connection}</span>
-            <ConnectionSelect value={connectionId} onChange={setConnectionId} />
+            <ConnectionSelect
+              azureOnly
+              value={connectionId}
+              onChange={setConnectionId}
+            />
           </label>
         </div>
         <p className="helper">{c.configHint}</p>
@@ -199,7 +218,7 @@ export function RunDetail({
   }, [id]);
   const connection = data.connections.find((c) => c.id === run?.connectionId);
   async function approve() {
-    if (!run?.planHash) return;
+    if (!run?.planHash || !connection || !isAzureConnection(connection)) return;
     const updated = await act(
       () => api<Run>(`/runs/${id}/approve`, { planHash: run.planHash }),
       c.applied,
@@ -225,10 +244,10 @@ export function RunDetail({
               <Status value={run.status} />
               <span className="connection-chip">
                 {connection?.name} ·{" "}
-                {connection?.mode === "sandbox" ? c.sandbox : c.azure}
+                {connection ? connectionLabel(connection) : c.noConnection}
               </span>
             </div>
-            {connection?.mode === "sandbox" && (
+            {connection && isSimulated(connection) && (
               <div className="info-bar">{c.sandboxBody}</div>
             )}
             {run.status === "uncertain" && (
@@ -319,7 +338,7 @@ export function RunDetail({
               )}
               <div className="button-row">
                 {run.status === "awaiting_approval" &&
-                  (owner ? (
+                  (owner && connection && isAzureConnection(connection) ? (
                     <>
                       <button
                         className="button secondary danger"
@@ -349,14 +368,14 @@ export function RunDetail({
                   ))}
               </div>
             </div>
-            {confirm && (
+            {confirm && connection && isAzureConnection(connection) && (
               <div className="approval-confirm" role="alert">
                 <h3>{c.approvalTitle}</h3>
                 <p>{c.approvalBody}</p>
                 <p>
                   <strong>{connection?.name}</strong> ·{" "}
-                  {connection?.mode === "sandbox" ? c.sandbox : c.azure} ·{" "}
-                  {connection?.resourceGroup}
+                  {connection ? connectionLabel(connection) : c.noConnection} ·{" "}
+                  {connection ? scopeLabel(connection) : ""}
                 </p>
                 <div className="button-row">
                   <button

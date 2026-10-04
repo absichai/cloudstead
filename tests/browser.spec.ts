@@ -205,7 +205,7 @@ test("sandbox customer workflow and responsive dashboard", async ({ page }) => {
   await page
     .getByRole("dialog")
     .getByLabel("Connection", { exact: true })
-    .selectOption({ label: "Northstar sandbox · Sandbox" });
+    .selectOption({ label: "Northstar sandbox · Azure · Simulated sandbox" });
   await page.getByLabel("Run title").fill("Imported private storage");
   await page.getByLabel("Terraform JSON", { exact: true }).fill(
     JSON.stringify({
@@ -545,7 +545,7 @@ test("guided audit, web app mission, Terraform review and exports", async ({
   await page.setViewportSize({ width: 1505, height: 1045 });
   await page
     .getByRole("combobox", { name: "Choose a connection", exact: true })
-    .selectOption({ label: "Northstar sandbox / Sandbox" });
+    .selectOption({ label: "Northstar sandbox / Azure · Simulated sandbox" });
   await page
     .getByRole("button", {
       name: "Cloudstead Core: Mission control",
@@ -559,4 +559,209 @@ test("guided audit, web app mission, Terraform review and exports", async ({
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   expect(errors).toEqual([]);
+});
+
+test("AWS and Google Cloud samples reuse the scoped read-only journey", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore the sandbox" }).click();
+  for (const provider of ["aws", "gcp"] as const) {
+    const providerName = provider === "aws" ? "AWS" : "Google Cloud";
+    const name = `${providerName} acceptance sample`;
+    await page.getByRole("link", { name: "Connections", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Add sandbox", exact: true })
+      .click();
+    await page
+      .getByLabel("Cloud provider", { exact: true })
+      .selectOption(provider);
+    await page.getByLabel("Connection name", { exact: true }).fill(name);
+    const created = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/connections/sandbox") &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    const connection = await (await created).json();
+    expect(connection.mode).toBe(provider);
+    expect(connection.simulated).toBe(true);
+    const assessment = page.getByRole("dialog", {
+      name: "Latest cloud assessment",
+    });
+    await expect(assessment).toBeVisible();
+    await expect(
+      assessment.getByText(
+        "Sandbox assessment · simulated configuration evidence",
+      ),
+    ).toBeVisible();
+    await expect(
+      assessment.getByText("Assessment captured:", { exact: false }),
+    ).toBeVisible();
+    await assessment
+      .getByText("Coverage & limitations", { exact: true })
+      .click();
+    await expect(
+      assessment
+        .getByText(/not.*(complete|compliance)|does not establish/i)
+        .first(),
+    ).toBeVisible();
+    const downloaded = page.waitForEvent("download");
+    await assessment.getByRole("button", { name: "Download report" }).click();
+    const { readFile } = await import("node:fs/promises");
+    const report = JSON.parse(
+      await readFile((await (await downloaded).path())!, "utf8"),
+    );
+    expect(report.mode).toBe(provider);
+    expect(report.simulated).toBe(true);
+    expect(report.connectionId).toBe(connection.id);
+    expect(report.summary.resourceCount).toBeGreaterThan(0);
+    expect(report.coverage.limitations.length).toBeGreaterThan(0);
+    expect(JSON.stringify(report)).not.toMatch(
+      /secretAccessKey|privateKey|sessionToken/,
+    );
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(
+      page.getByRole("region", { name: "Agent network" }),
+    ).toBeVisible();
+    await expect(page.locator(".agent-portrait")).toHaveCount(7);
+    await expect(
+      page.getByRole("button", { name: /^Create a web app/ }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: /^Review Terraform/ }),
+    ).toBeDisabled();
+    await page
+      .getByRole("button", {
+        name: "Cloudstead Core: Mission control",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: /^Create a web app/ }),
+    ).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: "Cloud scout: View activity", exact: true })
+      .click();
+    await expect(assessment.getByText(name, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Resources", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Sync inventory", exact: true })
+      .click();
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    await expect(
+      page.getByRole("columnheader", { name: "Scope", exact: true }),
+    ).toBeVisible();
+    await page.locator("tbody tr").first().getByRole("button").click();
+    await expect(
+      page.getByRole("dialog").getByText("Resource ID", { exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Connections", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Connect a cloud", exact: true })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: new RegExp(`^${providerName}`) })
+      .click();
+    await expect(
+      page
+        .getByRole("dialog")
+        .getByText("Real cloud credentials are disabled in this demo.", {
+          exact: false,
+        }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Verify and connect", exact: true }),
+    ).toBeDisabled();
+    await expect(
+      page.getByLabel(
+        provider === "aws"
+          ? "Secret access key"
+          : "Service account private key (PEM)",
+        { exact: true },
+      ),
+    ).toHaveCount(0);
+    const guideDownload = page.waitForEvent("download");
+    await page
+      .getByRole("dialog")
+      .getByRole("link", { name: "Read-only setup guides" })
+      .click();
+    expect((await guideDownload).suggestedFilename()).toContain(provider);
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    const toast = page.getByRole("button", { name: "Dismiss notification" });
+    if (await toast.isVisible()) await toast.click();
+    await page.screenshot({
+      path: `docs/design/${provider}-home-desktop.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    for (const button of await page
+      .locator(".network-agent, .network-core")
+      .all())
+      await button.click({ trial: true });
+    await page.screenshot({
+      path: `docs/design/${provider}-home-mobile.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1505, height: 1045 });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("retained partial inventory keeps its coverage warning visible", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore the sandbox" }).click();
+  await page.route("**/api/overview", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    for (const connection of data.connections) {
+      connection.error =
+        "Inventory coverage is partial. Review the audit coverage details.";
+      connection.lastSync = "2026-01-01T00:00:00.000Z";
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto("/#resources");
+  await page.reload();
+  await expect(
+    page
+      .getByRole("status")
+      .getByText("Inventory coverage is partial.", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Inventory observed:", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Shown resources may be incomplete or retained from an earlier read.",
+      { exact: false },
+    ),
+  ).toBeVisible();
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "Resources", exact: true }).click();
+  await expect(
+    page
+      .getByRole("status")
+      .getByText("Inventory coverage is partial.", { exact: false }),
+  ).toBeVisible();
 });

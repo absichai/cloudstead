@@ -1,6 +1,8 @@
 import { createContext, useContext } from "react";
 import type { Overview } from "./api";
 import { c } from "./copy";
+import { connectionLabel } from "./cloud-copy";
+import { isAzureConnection } from "../server/providers";
 export type Page =
   | "overview"
   | "agents"
@@ -33,9 +35,11 @@ export function useWorkspace() {
 export function ConnectionSelect({
   value,
   onChange,
+  azureOnly = false,
 }: {
   value: string;
   onChange: (value: string) => void;
+  azureOnly?: boolean;
 }) {
   const { data } = useWorkspace();
   return (
@@ -49,8 +53,12 @@ export function ConnectionSelect({
         {c.chooseConnection}
       </option>
       {data.connections.map((x) => (
-        <option key={x.id} value={x.id}>
-          {x.name} · {x.mode === "sandbox" ? c.sandbox : c.azure}
+        <option
+          key={x.id}
+          value={x.id}
+          disabled={azureOnly && !isAzureConnection(x)}
+        >
+          {x.name} · {connectionLabel(x)}
         </option>
       ))}
     </select>
